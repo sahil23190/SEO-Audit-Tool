@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Matches sanddex.com's brand: dark navy + sky-blue accent. This is the
+   only theme -- the tool is meant to be embedded/linked from that site, so
+   it should never look like a different product with a light-mode flash. */
+:root {
+  --background: 222 47% 11%;
+  --foreground: 210 40% 98%;
+  --card: 217 33% 17%;
+  --card-foreground: 210 40% 98%;
+  --primary: 199 89% 61%;
+  --primary-foreground: 222 47% 11%;
+  --border: 215 25% 27%;
+  --radius: 0.75rem;
+}
+
+body {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sanddex SEO Audit Report</title>
+<style>
+  /* Margin is 0 here (not 18mm/15mm) and set instead via page.pdf()'s own
+     margin option in pdf_generator.py -- Chromium reserves real print
+     margin space beyond what @page CSS can override, which blocked the
+     cover/closing pages' navy background from reaching the physical page
+     edge. Regular content pages get their margin back via `.page`'s own
+     padding below. */
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1e293b;
+    font-size: 10.5px;
+    line-height: 1.45;
+    margin: 0;
+  }
+  h1, h2, h3 { color: #0f172a; margin: 0 0 6px; }
+  h1 { font-size: 28px; }
+  h2 { font-size: 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; margin-top: 0; }
+  h3 { font-size: 11.5px; }
+  p { margin: 0 0 6px; }
+  .brand { color: #2563eb; font-weight: 700; letter-spacing: 0.5px; }
+  .muted { color: #64748b; }
+  .page { page-break-before: always; padding: 18mm 15mm 2mm; }
+  .logo svg { display: block; margin: 0 auto; width: 220px; height: auto; }
+  .logo-sm svg { display: block; margin: 0 auto; width: 130px; height: auto; }
+
+  /* Navy full-bleed background (matches the site theme) for the cover and
+     closing pages -- both carry the logo, whose wordmark is a light/white
+     design meant for a dark background. */
+  .cover, .cta {
+    width: 210mm; min-height: 297mm; padding: 24mm 20mm;
+    background: #0f172a; color: #f1f5f9;
+  }
+  .cover .brand, .cta .brand { color: #60a5fa; }
+  .cover { display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  .cover .logo { margin-bottom: 28px; }
+  .cover .brand-mark { font-size: 20px; margin-bottom: 28px; }
+  .cover h1 { color: #ffffff; }
+  .cover .grade {
+    display: inline-block; margin: 20px auto; width: 110px; height: 110px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.15);
+    color: #60a5fa; font-size: 40px; font-weight: 700;
+    line-height: 106px; text-align: center;
+  }
+  .cover .url { font-size: 13px; color: #cbd5e1; margin-top: 6px; }
+  .cover .date { font-size: 10px; color: #94a3b8; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; }
+  th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  th { background: #f8fafc; color: #475569; font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 9.5px; font-weight: 600;
+  }
+  .badge-high { background: #fee2e2; color: #b91c1c; }
+  .badge-medium { background: #fef3c7; color: #92400e; }
+  .badge-low { background: #dcfce7; color: #166534; }
+  .score-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .score-row .score { font-size: 15px; font-weight: 700; color: #2563eb; }
+  ul.issue-list { margin: 3px 0 6px; padding-left: 15px; }
+  ul.issue-list li { margin-bottom: 2px; }
+  .passed { color: #166534; }
+  .issue { color: #b91c1c; }
+  .chart-wrap { margin: 12px 0 16px; }
+  canvas { max-width: 100%; }
+  .footer-note { color: #94a3b8; font-size: 9px; margin-top: 16px; text-align: center; }
+
+  /* Compact 2-column grid for the 7 audit-category cards -- this is what
+     took the report from ~12 pages down to a handful: one page per
+     section is unnecessary when each only has a few lines of content. */
+  .section-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .section-card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; break-inside: avoid; }
+  .section-card .score-row { margin-bottom: 2px; }
+  .section-card .score-row .score { font-size: 13px; }
+  .section-card h4 { font-size: 10.5px; margin: 6px 0 2px; color: #475569; text-transform: uppercase; letter-spacing: 0.3px; }
+  .section-card ul.issue-list { font-size: 9.5px; }
+  .more-note { color: #94a3b8; font-size: 9px; }
+
+  .cta { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  .cta h2 { border: none; font-size: 20px; margin-top: 16px; color: #ffffff; }
+  .cta p { max-width: 420px; color: #cbd5e1; }
+  .cta .punchline { font-size: 14px; font-weight: 700; color: #60a5fa; margin-top: 10px; }
+  .cta .footer-note { color: #64748b; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  {% if logo_svg %}
+    <div class="logo">{{ logo_svg | safe }}</div>
+  {% else %}
+    <div class="brand-mark"><span class="brand">Sanddex</span> SEO Auditor</div>
+  {% endif %}
+  <h1>SEO Audit Report</h1>
+  <div class="url">{{ url }}</div>
+  <div class="date">Generated {{ generated_at }}</div>
+  <div class="grade">{{ score.grade or "-" }}</div>
+  <div class="url">Overall Score: {{ score.overall_score if score.overall_score is not none else "-" }} / 100</div>
+</section>
+
+<section class="page">
+  <h2>Executive Summary</h2>
+  {% if ai.summary %}
+    <p>{{ ai.summary }}</p>
+  {% else %}
+    <p class="muted">AI-generated summary unavailable{% if ai.reason %} ({{ ai.reason }}){% endif %}. The findings below still reflect the full technical, on-page, content, schema, security, mobile, and performance audit.</p>
+  {% endif %}
+
+  <div class="chart-wrap">
+    <canvas id="scoreChart" width="600" height="230"></canvas>
+  </div>
+</section>
+
+<section class="page">
+  <h2>Audit Findings</h2>
+  <div class="section-grid">
+    {% for s in sections %}
+    <div class="section-card">
+      <div class="score-row">
+        <strong>{{ s.label }}</strong>
+        <span class="score">{{ "%.0f"|format(s.score) if s.score is not none else "-" }}/100</span>
+      </div>
+
+      {% if s.issues %}
+      <h4>Issues</h4>
+      <ul class="issue-list">
+        {% for issue in s.issues[:5] %}<li class="issue">{{ issue }}</li>{% endfor %}
+      </ul>
+      {% if s.issues|length > 5 %}<div class="more-note">+{{ s.issues|length - 5 }} more</div>{% endif %}
+      {% endif %}
+
+      {% if s.passed %}
+      <h4>Passed</h4>
+      <ul class="issue-list">
+        {% for item in s.passed[:3] %}<li class="passed">{{ item }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if not s.issues and not s.passed %}
+      <p class="muted">No findings recorded.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="page">
+  <h2>Recommendations</h2>
+
+  {% for tier, label, css in [("high_priority", "High Priority", "badge-high"), ("medium_priority", "Medium Priority", "badge-medium"), ("low_priority", "Low Priority", "badge-low")] %}
+    {% set items = ai.get(tier, []) %}
+    {% if items %}
+    <h3><span class="badge {{ css }}">{{ label }}</span></h3>
+    <table>
+      <thead><tr><th>Issue</th><th>Fix</th><th>Impact</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.issue }}<br><span class="muted">{{ item.explanation }}</span></td>
+          <td>{{ item.fix }}</td>
+          <td>{{ item.estimated_impact }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  {% endfor %}
+
+  {% if not (ai.high_priority or ai.medium_priority or ai.low_priority) %}
+    <p class="muted">No AI-generated recommendations available{% if ai.reason %} ({{ ai.reason }}){% endif %}.</p>
+  {% endif %}
+</section>
+
+<section class="page">
+  <h2>30 / 60 / 90 Day Roadmap</h2>
+
+  {% for tier, label in [("roadmap_30_day", "30-Day Plan"), ("roadmap_60_day", "60-Day Plan"), ("roadmap_90_day", "90-Day Plan")] %}
+    {% set items = ai.get(tier, []) %}
+    {% if items %}
+    <h3>{{ label }}</h3>
+    <table>
+      <thead><tr><th>Task</th><th>Impact</th><th>Difficulty</th><th>Expected Result</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.task }}</td>
+          <td>{{ item.impact }}</td>
+          <td>{{ item.difficulty }}</td>
+          <td>{{ item.expected_result }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  {% endfor %}
+
+  {% if not (ai.roadmap_30_day or ai.roadmap_60_day or ai.roadmap_90_day) %}
+    <p class="muted">No AI-generated roadmap available{% if ai.reason %} ({{ ai.reason }}){% endif %}.</p>
+  {% endif %}
+</section>
+
+<section class="page cta">
+  {% if logo_svg %}
+    <div class="logo-sm">{{ logo_svg | safe }}</div>
+  {% else %}
+    <div class="brand-mark"><span class="brand">Sanddex</span></div>
+  {% endif %}
+  <h2>Like what an automated audit can do?</h2>
+  <p>This entire report -- the crawl, the technical, on-page, content, schema, security, mobile, and performance
+     analysis, the AI-prioritized fixes, and this PDF -- was generated automatically, end to end, with no manual work.
+     If you're chasing SEO issues by hand across client sites, Sanddex can run this exact process for you, on demand,
+     for any website.</p>
+  <p class="punchline">Automate your SEO audits with Sanddex.</p>
+  <p class="footer-note">Report generated by Sanddex SEO Auditor for {{ url }}.</p>
+</section>
+
+<script>{{ chart_js_source | safe }}</script>
+<script>
+  const scoreLabels = {{ chart_labels_json | safe }};
+  const scoreValues = {{ chart_scores_json | safe }};
+  const ctx = document.getElementById('scoreChart');
+  if (ctx && window.Chart) {
+    new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: scoreLabels,
+        datasets: [{
+          label: 'Score',
+          data: scoreValues,
+          backgroundColor: '#2563eb',
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: false,
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, max: 100 } },
+      },
+    });
+  }
+</script>
+
+</body>
+</html>

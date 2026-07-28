@@ -1,0 +1,346 @@
+"""Site crawler: Playwright fetches each page (so JS-rendered content is
+captured), BeautifulSoup4 parses the resulting HTML to discover further
+internal links. Seeded from the target URL plus any XML sitemap(s)
+discovered via robots.txt or the conventional /sitemap.xml location.
+Output feeds every other `services.*` audit module.
+"""
+
+import asyncio
+from dataclasses import dataclass, field
+from typing import Awaitable, Callable
+from urllib.parse import urljoin, urlparse
+from urllib.robotparser import RobotFileParser
+
+import httpx
+from bs4 import BeautifulSoup
+from lxml import etree
+from playwright.async_api import Browser, Response, async_playwright
+
+_SKIP_EXTENSIONS = (
+    ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".ico",
+    ".zip", ".rar", ".mp4", ".mp3", ".css", ".js", ".xml", ".woff", ".woff2",
+)
+_SKIP_SCHEMES = ("mailto:", "tel:", "javascript:")
+_HTTP_TIMEOUT = httpx.Timeout(6.0)
+_NAV_TIMEOUT_MS = 10_000
+# A too-tight nav timeout doesn't just mean "one page missing" -- when it's
+# the seed/homepage that fails, onpage/content/mobile all cascade to a
+# score of 0 (they have nothing to analyze), which reads as a data-quality
+# bug, not just slowness. Measured this happening in practice at 7s.
+_LOAD_PAGE_RETRIES = 1  # one retry on a transient nav failure/timeout
+_MAX_SUB_SITEMAPS = 5  # cap fan-out for a sitemapindex (some sites declare dozens, one per locale/section)
+_MAX_SITEMAP_CANDIDATES = 3
+_DISCOVERY_TIMEOUT = 6.0  # hard deadline for robots.txt + sitemap discovery, see crawl_site()
+
+ProgressCallback = Callable[[int, int], Awaitable[None]]
+
+
+@dataclass
+class CrawledPage:
+    url: str
+    status_code: int
+    html: str
+    headers: dict[str, str]
+    load_time_ms: float
+    redirect_chain: list[str] = field(default_factory=list)
+    internal_links: list[str] = field(default_factory=list)
+    external_links: list[str] = field(default_factory=list)
+    fetch_error: str | None = None
+
+
+@dataclass
+class CrawlResult:
+    base_url: str
+    pages: list[CrawledPage]
+    sitemap_urls: list[str]
+    robots_txt: str | None
+    robots_txt_error: str | None = None
+    sitemap_error: str | None = None
+
+
+def _normalize_netloc(netloc: str) -> str:
+    return netloc.lower().removeprefix("www.")
+
+
+def _is_same_domain(url: str, base_netloc: str) -> bool:
+    return _normalize_netloc(urlparse(url).netloc) == base_netloc
+
+
+def _is_crawlable(url: str) -> bool:
+    if any(url.lower().startswith(s) for s in _SKIP_SCHEMES):
+        return False
+    path = urlparse(url).path.lower()
+    return not path.endswith(_SKIP_EXTENSIONS)
+
+
+async def _fetch_robots_txt(client: httpx.AsyncClient, base_url: str) -> tuple[str | None, str | None, list[str]]:
+    robots_url = urljoin(base_url, "/robots.txt")
+    try:
+        resp = await client.get(robots_url)
+        if resp.status_code >= 400:
+            return None, f"robots.txt returned HTTP {resp.status_code}", []
+        text = resp.text
+        sitemap_urls = [
+            line.split(":", 1)[1].strip()
+            for line in text.splitlines()
+            if line.lower().startswith("sitemap:")
+        ]
+        return text, None, sitemap_urls
+    except httpx.HTTPError as exc:
+        return None, str(exc), []
+
+
+async def _fetch_sitemap_urls(
+    client: httpx.AsyncClient, sitemap_url: str, *, depth: int = 0
+) -> tuple[list[str], str | None]:
+    if depth > 2:
+        return [], None
+    try:
+        resp = await client.get(sitemap_url)
+        if resp.status_code >= 400:
+            return [], f"{sitemap_url} returned HTTP {resp.status_code}"
+        root = etree.fromstring(resp.content)
+    except (httpx.HTTPError, etree.XMLSyntaxError) as exc:
+        return [], f"{sitemap_url}: {exc}"
+
+    tag = etree.QName(root.tag).localname
+    locs = [loc.text.strip() for loc in root.iter() if etree.QName(loc.tag).localname == "loc" and loc.text]
+
+    if tag == "sitemapindex":
+        # A sitemap index can fan out to dozens of sub-sitemaps (one per
+        # locale/section/year, ...). Fetching them one at a time here used
+        # to blow the crawl's time budget entirely on its own -- a real
+        # site's index took 40s+ by itself, and this ran before the crawl's
+        # own timeout safety net even started counting. Capping the fan-out
+        # and fetching concurrently bounds this regardless of index size;
+        # the discovery-phase deadline in crawl_site() is the hard backstop
+        # either way.
+        sub_sitemaps = locs[:_MAX_SUB_SITEMAPS]
+        results = await asyncio.gather(
+            *(_fetch_sitemap_urls(client, sub, depth=depth + 1) for sub in sub_sitemaps)
+        )
+        urls: list[str] = []
+        error: str | None = None
+        for sub_urls, err in results:
+            urls.extend(sub_urls)
+            if err and error is None:
+                error = err
+        return urls, error
+
+    return locs, None
+
+
+async def _load_page_once(browser: Browser, url: str) -> CrawledPage:
+    context = await browser.new_context()
+    page = await context.new_page()
+    start = asyncio.get_event_loop().time()
+    try:
+        response: Response | None = await page.goto(
+            url, wait_until="domcontentloaded", timeout=_NAV_TIMEOUT_MS
+        )
+        html = await page.content()
+        load_time_ms = (asyncio.get_event_loop().time() - start) * 1000
+
+        redirect_chain: list[str] = []
+        if response is not None:
+            request = response.request
+            hop = request.redirected_from
+            while hop is not None:
+                redirect_chain.insert(0, hop.url)
+                hop = hop.redirected_from
+
+        status_code = response.status if response is not None else 0
+        headers = await response.all_headers() if response is not None else {}
+
+        return CrawledPage(
+            url=url,
+            status_code=status_code,
+            html=html,
+            headers=headers,
+            load_time_ms=load_time_ms,
+            redirect_chain=redirect_chain,
+        )
+    except Exception as exc:  # noqa: BLE001 -- a single page failing must not kill the crawl
+        load_time_ms = (asyncio.get_event_loop().time() - start) * 1000
+        return CrawledPage(
+            url=url, status_code=0, html="", headers={}, load_time_ms=load_time_ms, fetch_error=str(exc)
+        )
+    finally:
+        await context.close()
+
+
+async def _load_page(browser: Browser, url: str) -> CrawledPage:
+    # A transient nav failure on the seed/homepage URL is disproportionately
+    # costly -- every downstream module that needs page HTML (onpage,
+    # content, mobile) scores 0 with nothing to analyze, not just "missing
+    # one page." A single retry catches the common case (one slow/blocked
+    # load) without meaningfully extending a healthy crawl's time (retries
+    # only happen on failure).
+    result = await _load_page_once(browser, url)
+    attempts = 0
+    while result.fetch_error is not None and attempts < _LOAD_PAGE_RETRIES:
+        attempts += 1
+        result = await _load_page_once(browser, url)
+    return result
+
+
+def _extract_links(page: CrawledPage, base_netloc: str) -> None:
+    if not page.html:
+        return
+    soup = BeautifulSoup(page.html, "lxml")
+    internal: set[str] = set()
+    external: set[str] = set()
+    for anchor in soup.find_all("a", href=True):
+        href = urljoin(page.url, anchor["href"].strip())
+        href = href.split("#", 1)[0]
+        if not href or not _is_crawlable(href):
+            continue
+        if _is_same_domain(href, base_netloc):
+            internal.add(href)
+        else:
+            external.add(href)
+    page.internal_links = sorted(internal)
+    page.external_links = sorted(external)
+
+
+async def crawl_site(
+    url: str,
+    *,
+    max_pages: int = 10,
+    concurrency: int = 15,
+    # Must comfortably exceed a single page's worst case (nav timeout x up
+    # to 1 retry = 20s) -- otherwise a legitimate retry on a slow page gets
+    # cut off by this outer deadline before it even gets a chance to help.
+    timeout: float = 24.0,
+    on_progress: ProgressCallback | None = None,
+) -> CrawlResult:
+    base_netloc = _normalize_netloc(urlparse(url).netloc)
+
+    async def _discover() -> tuple[str | None, str | None, list[str], str | None]:
+        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, follow_redirects=True) as client:
+            robots_txt, robots_error, sitemap_hints = await _fetch_robots_txt(client, url)
+
+            sitemap_candidates = (sitemap_hints or [urljoin(url, "/sitemap.xml")])[:_MAX_SITEMAP_CANDIDATES]
+            results = await asyncio.gather(*(_fetch_sitemap_urls(client, c) for c in sitemap_candidates))
+            sitemap_urls: list[str] = []
+            sitemap_error: str | None = None
+            for found, err in results:
+                sitemap_urls.extend(found)
+                if err and not found and sitemap_error is None:
+                    sitemap_error = err
+        return robots_txt, robots_error, sitemap_urls, sitemap_error
+
+    # robots.txt + sitemap discovery used to have no deadline of its own --
+    # a slow/unresponsive server here ran entirely outside the crawl's
+    # timeout safety net below. A hard deadline with a graceful empty
+    # fallback means a misbehaving site degrades to "no sitemap data"
+    # instead of eating the whole audit's time budget before the actual
+    # crawl has fetched a single page.
+    try:
+        robots_txt, robots_error, sitemap_urls, sitemap_error = await asyncio.wait_for(
+            _discover(), timeout=_DISCOVERY_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        robots_txt, robots_error = None, f"robots.txt/sitemap discovery exceeded {_DISCOVERY_TIMEOUT:.0f}s"
+        sitemap_urls, sitemap_error = [], f"sitemap discovery exceeded {_DISCOVERY_TIMEOUT:.0f}s"
+
+    robots_parser: RobotFileParser | None = None
+    if robots_txt is not None:
+        robots_parser = RobotFileParser()
+        robots_parser.parse(robots_txt.splitlines())
+
+    seen: set[str] = {url}
+    queue: asyncio.Queue[str] = asyncio.Queue()
+    await queue.put(url)
+    for sitemap_url in sitemap_urls:
+        if len(seen) >= max_pages:
+            break
+        if sitemap_url not in seen and _is_same_domain(sitemap_url, base_netloc):
+            seen.add(sitemap_url)
+            await queue.put(sitemap_url)
+
+    pages: list[CrawledPage] = []
+    lock = asyncio.Lock()
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+
+        async def worker() -> None:
+            while True:
+                async with lock:
+                    if len(pages) >= max_pages:
+                        return
+                try:
+                    next_url = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+
+                # Every dequeued item MUST get task_done() called exactly
+                # once, no matter what happens while processing it -- a real
+                # (messy) website can trip an edge case our clean test
+                # fixture never exercises (a malformed href, an unusual
+                # URL, ...). Without this try/finally, an uncaught exception
+                # here leaves queue.join() below waiting forever with no
+                # error and no log line: the audit just hangs at "crawling".
+                try:
+                    if robots_parser is not None and not robots_parser.can_fetch("*", next_url):
+                        continue
+
+                    crawled = await _load_page(browser, next_url)
+                    try:
+                        _extract_links(crawled, base_netloc)
+                    except Exception:  # noqa: BLE001 -- a parsing quirk on one page must not sink the crawl
+                        pass
+
+                    async with lock:
+                        if len(pages) < max_pages:
+                            pages.append(crawled)
+                        for link in crawled.internal_links:
+                            if link not in seen and len(seen) < max_pages:
+                                seen.add(link)
+                                await queue.put(link)
+                        page_count = len(pages)
+
+                    if on_progress is not None:
+                        await on_progress(page_count, max_pages)
+                finally:
+                    queue.task_done()
+
+        async def _drain() -> None:
+            workers = [asyncio.create_task(worker()) for _ in range(concurrency)]
+            try:
+                # Workers exit once the queue is empty; re-check until it's
+                # stable since discovered links get pushed back onto the
+                # queue while other workers are still draining it.
+                while True:
+                    await queue.join()
+                    if all(w.done() for w in workers) or len(pages) >= max_pages:
+                        break
+                    if queue.empty():
+                        break
+            finally:
+                # Runs even if wait_for() below cancels us mid-loop on
+                # timeout -- otherwise the worker tasks (and their open
+                # Playwright browser contexts) would leak.
+                for w in workers:
+                    w.cancel()
+                await asyncio.gather(*workers, return_exceptions=True)
+
+        try:
+            await asyncio.wait_for(_drain(), timeout=timeout)
+        except asyncio.TimeoutError:
+            # Bounded worst case is well under this, so hitting it means
+            # something is stuck -- return whatever pages were collected
+            # rather than hanging the whole audit indefinitely.
+            pass
+
+        await browser.close()
+
+    return CrawlResult(
+        base_url=url,
+        pages=pages,
+        sitemap_urls=sitemap_urls,
+        robots_txt=robots_txt,
+        robots_txt_error=robots_error,
+        sitemap_error=sitemap_error,
+    )

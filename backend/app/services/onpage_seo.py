@@ -1,0 +1,175 @@
+"""On-page SEO audit: titles, meta descriptions, headings, images, and
+internal link structure. Consumes a `CrawlResult` from `services.crawler`
+and returns a dict matching `audit_results.data` for section="onpage", with
+a 0-100 `score`.
+"""
+
+from collections import defaultdict
+from typing import Any
+
+from bs4 import BeautifulSoup
+
+from app.services.crawler import CrawlResult
+
+_TITLE_MIN = 30
+_TITLE_MAX = 60
+_DESCRIPTION_MIN = 70
+_DESCRIPTION_MAX = 160
+
+
+def _page_soup(html: str) -> BeautifulSoup:
+    return BeautifulSoup(html, "lxml")
+
+
+def _audit_titles(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
+    missing: list[str] = []
+    too_short: list[str] = []
+    too_long: list[str] = []
+    by_title: dict[str, list[str]] = defaultdict(list)
+
+    for url, soup in pages_html.items():
+        tag = soup.find("title")
+        text = tag.get_text(strip=True) if tag else ""
+        if not text:
+            missing.append(url)
+            continue
+        if len(text) < _TITLE_MIN:
+            too_short.append(url)
+        elif len(text) > _TITLE_MAX:
+            too_long.append(url)
+        by_title[text].append(url)
+
+    duplicates = {title: urls for title, urls in by_title.items() if len(urls) > 1}
+    return {"missing": missing, "too_short": too_short, "too_long": too_long, "duplicates": duplicates}
+
+
+def _audit_meta_descriptions(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
+    missing: list[str] = []
+    bad_length: list[str] = []
+    by_description: dict[str, list[str]] = defaultdict(list)
+
+    for url, soup in pages_html.items():
+        tag = soup.find("meta", attrs={"name": "description"})
+        text = (tag.get("content") or "").strip() if tag else ""
+        if not text:
+            missing.append(url)
+            continue
+        if not (_DESCRIPTION_MIN <= len(text) <= _DESCRIPTION_MAX):
+            bad_length.append(url)
+        by_description[text].append(url)
+
+    duplicates = {desc: urls for desc, urls in by_description.items() if len(urls) > 1}
+    return {"missing": missing, "bad_length": bad_length, "duplicates": duplicates}
+
+
+def _audit_headings(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
+    missing_h1: list[str] = []
+    multiple_h1: list[str] = []
+    skipped_levels: list[str] = []
+
+    for url, soup in pages_html.items():
+        h1s = soup.find_all("h1")
+        if not h1s:
+            missing_h1.append(url)
+        elif len(h1s) > 1:
+            multiple_h1.append(url)
+
+        levels = [int(h.name[1]) for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])]
+        for prev, curr in zip(levels, levels[1:]):
+            if curr - prev > 1:
+                skipped_levels.append(url)
+                break
+
+    return {"missing_h1": missing_h1, "multiple_h1": multiple_h1, "skipped_levels": skipped_levels}
+
+
+def _audit_images(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
+    missing_alt: list[dict[str, str]] = []
+    oversized_hint: list[dict[str, str]] = []
+
+    for url, soup in pages_html.items():
+        for img in soup.find_all("img"):
+            src = img.get("src", "")
+            if not img.get("alt", "").strip():
+                missing_alt.append({"page": url, "src": src})
+            width = img.get("width")
+            if width and width.isdigit() and int(width) > 2000:
+                oversized_hint.append({"page": url, "src": src, "width": width})
+
+    return {"missing_alt": missing_alt, "oversized_hint": oversized_hint}
+
+
+def _audit_internal_links(crawl: CrawlResult) -> dict[str, Any]:
+    crawled_urls = {page.url for page in crawl.pages}
+    linked_to: set[str] = set()
+    depth: dict[str, int] = {crawl.base_url: 0}
+    frontier = [crawl.base_url]
+    graph = {page.url: page.internal_links for page in crawl.pages}
+
+    while frontier:
+        next_frontier = []
+        for url in frontier:
+            for link in graph.get(url, []):
+                linked_to.add(link)
+                if link not in depth:
+                    depth[link] = depth[url] + 1
+                    next_frontier.append(link)
+        frontier = next_frontier
+
+    orphan_pages = [url for url in crawled_urls if url != crawl.base_url and url not in linked_to]
+    deep_pages = [url for url, d in depth.items() if d > 3 and url in crawled_urls]
+
+    return {"orphan_pages": orphan_pages, "deep_pages": deep_pages, "max_depth": max(depth.values(), default=0)}
+
+
+def _compute_score(titles, descriptions, headings, images, links, page_count: int) -> float:
+    if page_count == 0:
+        return 0.0
+    score = 100.0
+    score -= min(len(titles["missing"]) / page_count * 100 * 0.3, 20)
+    score -= min(len(titles["duplicates"]) * 3, 15)
+    score -= min(len(descriptions["missing"]) / page_count * 100 * 0.2, 15)
+    score -= min(len(headings["missing_h1"]) / page_count * 100 * 0.2, 15)
+    score -= min(len(headings["multiple_h1"]) * 3, 10)
+    score -= min(len(images["missing_alt"]) * 2, 15)
+    score -= min(len(links["orphan_pages"]) * 5, 10)
+    return max(round(score, 2), 0.0)
+
+
+def audit_onpage(crawl: CrawlResult) -> dict[str, Any]:
+    pages_html = {page.url: _page_soup(page.html) for page in crawl.pages if page.html}
+
+    titles = _audit_titles(pages_html)
+    descriptions = _audit_meta_descriptions(pages_html)
+    headings = _audit_headings(pages_html)
+    images = _audit_images(pages_html)
+    links = _audit_internal_links(crawl)
+
+    issues: list[str] = []
+    if titles["missing"]:
+        issues.append(f"{len(titles['missing'])} page(s) missing a title tag")
+    if titles["duplicates"]:
+        issues.append(f"{len(titles['duplicates'])} duplicate title(s)")
+    if descriptions["missing"]:
+        issues.append(f"{len(descriptions['missing'])} page(s) missing a meta description")
+    if headings["missing_h1"]:
+        issues.append(f"{len(headings['missing_h1'])} page(s) missing an H1")
+    if headings["multiple_h1"]:
+        issues.append(f"{len(headings['multiple_h1'])} page(s) with multiple H1 tags")
+    if images["missing_alt"]:
+        issues.append(f"{len(images['missing_alt'])} image(s) missing alt text")
+    if links["orphan_pages"]:
+        issues.append(f"{len(links['orphan_pages'])} orphan page(s) detected")
+
+    score = _compute_score(titles, descriptions, headings, images, links, len(pages_html))
+
+    return {
+        "score": score,
+        "titles": titles,
+        "meta_descriptions": descriptions,
+        "headings": headings,
+        "images": images,
+        "internal_links": links,
+        "issues": issues,
+        "passed": [] if issues else ["No on-page SEO issues detected"],
+    }
