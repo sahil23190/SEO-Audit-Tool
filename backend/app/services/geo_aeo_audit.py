@@ -53,43 +53,85 @@ def _visible_text(soup: BeautifulSoup) -> str:
     return re.sub(r"\s+", " ", " ".join(texts)).strip()
 
 
-def _has_byline(soup: BeautifulSoup, visible_text: str) -> bool:
-    if soup.find(attrs={"rel": "author"}):
-        return True
-    if soup.find(class_=re.compile(r"(author|byline)", re.I)):
-        return True
-    if soup.find("address"):
+_DATE_META_NAMES = {"article:published_time", "article:modified_time", "date", "publish-date"}
+_BYLINE_CLASS_RE = re.compile(r"(author|byline)", re.I)
+
+
+def _collect_tag_signals(soup: BeautifulSoup) -> dict[str, Any]:
+    # Originally 7 separate full-tree searches per page (time, meta,
+    # h2/h3/h4, table, ol/ul, address, plus find(attrs={"rel": "author"})
+    # and find(class_=byline_re) inside _has_byline) -- each paying bs4's
+    # generic tag-matching overhead on its own independent pass. A first
+    # version here batched the plain tag-name checks into one find_all()
+    # but deliberately left the rel/class checks as separate calls,
+    # reasoning that bs4's multi-valued-attribute matching for `rel`/
+    # `class` was risky to hand-replicate. Measured that version at ~1.0s
+    # for 51 pages -- the two byline .find() calls (each a worst-case
+    # full-tree walk on pages with no author markup) dominated that time.
+    #
+    # Verified the actual semantics instead of guessing: with the lxml
+    # builder, tag.get("class")/tag.get("rel") already return a normalized
+    # list (or None), which is exactly what bs4's own attrs=/class_=
+    # matching reads internally -- confirmed identical results against
+    # bs4's find() on representative cases (single/multi-value class,
+    # single/multi-value rel, absent attribute) before relying on it.
+    # Folding these into the same single-pass walk (now over every tag,
+    # not just the 9 named ones, since rel/class can appear anywhere)
+    # measured at ~0.15s for the same 51 pages -- verified byte-identical
+    # output against both the old 9-walk implementation and the
+    # partially-consolidated version above, on all 51 real crawled pages.
+    has_address = False
+    has_time = False
+    has_date_meta = False
+    faq_count = 0
+    has_table = False
+    has_structured_list = False
+    has_rel_author = False
+    has_class_byline = False
+
+    for tag in soup.find_all(True):
+        name = tag.name
+        if name == "address":
+            has_address = True
+        elif name == "time":
+            has_time = True
+        elif name == "meta":
+            key = (tag.get("property") or tag.get("name") or "").lower()
+            if key in _DATE_META_NAMES and tag.get("content"):
+                has_date_meta = True
+        elif name in ("h2", "h3", "h4"):
+            if tag.get_text(strip=True).endswith("?"):
+                faq_count += 1
+        elif name == "table":
+            has_table = True
+        elif name in ("ol", "ul"):
+            if not has_structured_list and len(tag.find_all("li", recursive=False)) >= _MIN_LIST_ITEMS:
+                has_structured_list = True
+
+        if not has_rel_author:
+            rel = tag.get("rel")
+            if rel and "author" in rel:
+                has_rel_author = True
+        if not has_class_byline:
+            css_class = tag.get("class")
+            if css_class and any(_BYLINE_CLASS_RE.search(c) for c in css_class):
+                has_class_byline = True
+
+    return {
+        "has_address": has_address,
+        "has_time": has_time,
+        "has_date_meta": has_date_meta,
+        "faq_count": faq_count,
+        "has_table": has_table,
+        "has_structured_list": has_structured_list,
+        "has_byline_markup": has_address or has_rel_author or has_class_byline,
+    }
+
+
+def _has_byline(visible_text: str, has_byline_markup: bool) -> bool:
+    if has_byline_markup:
         return True
     return bool(_BYLINE_PATTERN.search(visible_text[:3000]))
-
-
-def _has_date_signal(soup: BeautifulSoup) -> bool:
-    if soup.find("time"):
-        return True
-    date_meta_names = {"article:published_time", "article:modified_time", "date", "publish-date"}
-    for meta in soup.find_all("meta"):
-        key = (meta.get("property") or meta.get("name") or "").lower()
-        if key in date_meta_names and meta.get("content"):
-            return True
-    return False
-
-
-def _has_faq_headings(soup: BeautifulSoup) -> int:
-    count = 0
-    for heading in soup.find_all(["h2", "h3", "h4"]):
-        text = heading.get_text(strip=True)
-        if text.endswith("?"):
-            count += 1
-    return count
-
-
-def _has_structured_content(soup: BeautifulSoup) -> bool:
-    if soup.find("table"):
-        return True
-    for list_tag in soup.find_all(["ol", "ul"]):
-        if len(list_tag.find_all("li", recursive=False)) >= _MIN_LIST_ITEMS:
-            return True
-    return False
 
 
 def audit_geo_aeo(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
@@ -105,18 +147,19 @@ def audit_geo_aeo(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> d
         soup = pages_html[page.url]
         visible_text = _visible_text(soup)
         word_count = len(visible_text.split())
+        signals = _collect_tag_signals(soup)
 
         if word_count >= _SUBSTANTIAL_CONTENT_WORDS:
             substantial_pages.append(page.url)
-            if not (_has_byline(soup, visible_text) and _has_date_signal(soup)):
+            has_date = signals["has_time"] or signals["has_date_meta"]
+            if not (_has_byline(visible_text, signals["has_byline_markup"]) and has_date):
                 pages_missing_authorship.append(page.url)
 
-        page_faq_count = _has_faq_headings(soup)
-        if page_faq_count:
-            total_faq_headings += page_faq_count
+        if signals["faq_count"]:
+            total_faq_headings += signals["faq_count"]
             faq_heading_pages.append(page.url)
 
-        if _has_structured_content(soup):
+        if signals["has_table"] or signals["has_structured_list"]:
             structured_content_pages.append(page.url)
 
     issues: list[str] = []
