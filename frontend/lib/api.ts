@@ -26,6 +26,7 @@ export interface SeoScore {
   onpage_score: number;
   performance_score: number;
   content_score: number;
+  geo_aeo_score: number;
   security_score: number;
   schema_score: number;
 }
@@ -67,7 +68,7 @@ export interface AiRecommendations {
 }
 
 export type SectionKey =
-  | "technical" | "onpage" | "content" | "schema" | "security" | "mobile" | "performance";
+  | "technical" | "onpage" | "content" | "schema" | "security" | "mobile" | "performance" | "geo_aeo";
 
 export interface AuditResultsOut {
   audit_id: string;

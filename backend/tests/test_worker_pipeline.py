@@ -99,7 +99,8 @@ def test_run_audit_job_pipeline(monkeypatch, fixture_site_url):
 
     result_sections = {u["section"] for u in client.upserts["audit_results"]}
     assert result_sections == {
-        "technical", "onpage", "content", "schema", "security", "mobile", "performance", "ai_recommendations",
+        "technical", "onpage", "content", "schema", "security", "mobile", "performance", "geo_aeo",
+        "ai_recommendations",
     }
 
     ai_result = next(u["data"] for u in client.upserts["audit_results"] if u["section"] == "ai_recommendations")

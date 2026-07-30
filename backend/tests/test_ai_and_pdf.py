@@ -13,6 +13,7 @@ _SAMPLE_AUDIT_DATA = {
         "onpage_score": 70.0,
         "performance_score": 65.0,
         "content_score": 85.0,
+        "geo_aeo_score": 55.0,
         "security_score": 60.0,
         "schema_score": 50.0,
     },
@@ -24,6 +25,7 @@ _SAMPLE_AUDIT_DATA = {
         "security": {"score": 60.0, "issues": ["Missing security headers: HSTS, CSP"], "passed": []},
         "mobile": {"score": 90.0, "issues": [], "passed": ["Viewport tag present"]},
         "performance": {"score": 65.0, "issues": ["Mobile performance score is poor"], "passed": []},
+        "geo_aeo": {"score": 55.0, "issues": ["No FAQ-style headings found"], "passed": []},
     },
     "ai": {
         "summary": "Overall a solid site with a few technical and security gaps to close.",

@@ -10,8 +10,9 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
+from bs4 import BeautifulSoup
 
-from app.services.crawler import CrawlResult
+from app.services.crawler import BROWSER_REQUEST_HEADERS, CrawlResult
 
 _MAX_URL_LENGTH = 115
 _LINK_CHECK_CONCURRENCY = 25
@@ -20,11 +21,14 @@ _LINK_CHECK_TIMEOUT = httpx.Timeout(4.0)
 # cross-links, ...) can surface hundreds of unique off-crawl links. Checking
 # all of them was the dominant cost of a whole audit -- observed taking
 # 200s+ by itself for a real link-heavy site, dwarfing every other analysis
-# module combined. Capping bounds worst case (30 links / 25 concurrency ~=
-# 2 batches * 4s timeout = 8s even if every single one hangs) regardless of
-# site size; the first N discovered (in crawl order) is an arbitrary but
-# deterministic and representative sample, not worth optimizing further.
-_MAX_LINKS_TO_CHECK = 30
+# module combined. Capping bounds worst case (80 links / 25 concurrency ~=
+# 4 batches * 4s timeout = 16s even if every single one hangs) regardless of
+# site size. Previously capped at 30, which silently missed real broken
+# links on an ordinary small-business site (34 unique internal links --
+# nothing exotic); the first N discovered (in crawl order) is still an
+# arbitrary sample past this cap, so `_audit_broken_links` reports when
+# truncation happened instead of only fixing the number.
+_MAX_LINKS_TO_CHECK = 80
 
 
 def _audit_robots_txt(crawl: CrawlResult) -> dict[str, Any]:
@@ -50,16 +54,14 @@ def _audit_sitemap(crawl: CrawlResult) -> dict[str, Any]:
     return {"status": "exists", "url_count": len(crawl.sitemap_urls), "error": crawl.sitemap_error}
 
 
-def _audit_canonical(crawl: CrawlResult) -> dict[str, Any]:
-    from bs4 import BeautifulSoup
-
+def _audit_canonical(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
     missing: list[str] = []
     by_canonical: dict[str, list[str]] = {}
 
     for page in crawl.pages:
-        if not page.html:
+        if page.url not in pages_html:
             continue
-        soup = BeautifulSoup(page.html, "lxml")
+        soup = pages_html[page.url]
         link = soup.find("link", rel=lambda v: v and "canonical" in v.lower())
         if link is None or not link.get("href"):
             missing.append(page.url)
@@ -95,38 +97,54 @@ async def _check_link(client: httpx.AsyncClient, url: str, sem: asyncio.Semaphor
             return url, None, str(exc)
 
 
-async def _audit_broken_links(crawl: CrawlResult) -> list[dict[str, Any]]:
+async def _audit_broken_links(crawl: CrawlResult) -> dict[str, Any]:
     crawled_urls = {page.url: page.status_code for page in crawl.pages}
-    link_sources: dict[str, list[str]] = {}
+    # Per broken URL, every occurrence it was linked from -- page + the
+    # anchor's visible text -- so a broken link can be reported as "the
+    # 'Read More' button on https://example.com/" instead of an anonymous
+    # count. Occurrences are appended in page order, so found_on[0] is
+    # deterministic (first page/instance encountered during the crawl).
+    # Recorded for every internal link (not just ones outside the crawled
+    # set) so pages that were crawled directly -- and turned out broken --
+    # still get their source page(s) attached below instead of an empty
+    # found_on.
+    link_sources: dict[str, list[dict[str, str]]] = {}
     for page in crawl.pages:
-        for link in page.internal_links:
-            if link not in crawled_urls:
-                link_sources.setdefault(link, []).append(page.url)
+        for occurrence in page.internal_link_occurrences:
+            link_sources.setdefault(occurrence.url, []).append(
+                {"page": page.url, "anchor_text": occurrence.text}
+            )
 
-    if not link_sources:
-        broken = [
-            {"url": page.url, "status": page.status_code, "found_on": []}
-            for page in crawl.pages
-            if page.status_code >= 400 or page.status_code == 0
-        ]
-        return broken
+    off_crawl_urls = [url for url in link_sources if url not in crawled_urls]
+    urls_to_check = off_crawl_urls[:_MAX_LINKS_TO_CHECK]
+    broken: list[dict[str, Any]] = []
+    if urls_to_check:
+        sem = asyncio.Semaphore(_LINK_CHECK_CONCURRENCY)
+        async with httpx.AsyncClient(
+            timeout=_LINK_CHECK_TIMEOUT, headers=BROWSER_REQUEST_HEADERS
+        ) as client:
+            results = await asyncio.gather(*(_check_link(client, url, sem) for url in urls_to_check))
+        broken.extend(
+            {"url": url, "status": status, "error": error, "found_on": link_sources[url]}
+            for url, status, error in results
+            if error is not None or (status is not None and status >= 400)
+        )
 
-    urls_to_check = list(link_sources)[:_MAX_LINKS_TO_CHECK]
-    sem = asyncio.Semaphore(_LINK_CHECK_CONCURRENCY)
-    async with httpx.AsyncClient(timeout=_LINK_CHECK_TIMEOUT) as client:
-        results = await asyncio.gather(*(_check_link(client, url, sem) for url in urls_to_check))
-
-    broken = [
-        {"url": url, "status": status, "error": error, "found_on": link_sources[url]}
-        for url, status, error in results
-        if error is not None or (status is not None and status >= 400)
-    ]
     broken.extend(
-        {"url": page.url, "status": page.status_code, "error": page.fetch_error, "found_on": []}
+        {
+            "url": page.url,
+            "status": page.status_code,
+            "error": page.fetch_error,
+            "found_on": link_sources.get(page.url, []),
+        }
         for page in crawl.pages
         if page.status_code >= 400 or page.status_code == 0
     )
-    return broken
+    return {
+        "items": broken,
+        "links_found": len(off_crawl_urls),
+        "links_checked": len(urls_to_check),
+    }
 
 
 def _score_url(url: str) -> tuple[float, list[str]]:
@@ -181,12 +199,27 @@ def _compute_score(robots: dict, sitemap: dict, canonical: dict, redirects: dict
     return max(min(round(score, 2), 100.0), 0.0)
 
 
-async def audit_technical(crawl: CrawlResult) -> dict[str, Any]:
+_MAX_LOCATED_ISSUES = 5  # named examples per issue type before collapsing to a "+N more" summary
+
+
+def _describe_broken_link(link: dict[str, Any]) -> str:
+    reason = link.get("status") or link.get("error") or "unreachable"
+    occurrences = link.get("found_on") or []
+    if not occurrences:
+        return f"{link['url']} ({reason})"
+    first = occurrences[0]
+    label = f"'{first['anchor_text']}' link" if first.get("anchor_text") else "A link"
+    extra = f" (+{len(occurrences) - 1} more page(s))" if len(occurrences) > 1 else ""
+    return f"{label} on {first['page']} points to {link['url']} ({reason}){extra}"
+
+
+async def audit_technical(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
     robots = _audit_robots_txt(crawl)
     sitemap = _audit_sitemap(crawl)
-    canonical = _audit_canonical(crawl)
+    canonical = _audit_canonical(crawl, pages_html)
     redirects = _audit_redirects(crawl)
-    broken_links = await _audit_broken_links(crawl)
+    broken_result = await _audit_broken_links(crawl)
+    broken_links = broken_result["items"]
     url_structure = _audit_url_structure(crawl)
 
     issues: list[str] = []
@@ -195,13 +228,27 @@ async def audit_technical(crawl: CrawlResult) -> dict[str, Any]:
     if sitemap["status"] != "exists":
         issues.append(f"XML sitemap {sitemap['status']}")
     if canonical["missing"]:
-        issues.append(f"{len(canonical['missing'])} page(s) missing a canonical tag")
+        shown = ", ".join(canonical["missing"][:_MAX_LOCATED_ISSUES])
+        remainder = len(canonical["missing"]) - _MAX_LOCATED_ISSUES
+        tail = f" (+{remainder} more)" if remainder > 0 else ""
+        issues.append(f"{len(canonical['missing'])} page(s) missing a canonical tag: {shown}{tail}")
     if canonical["duplicates"]:
         issues.append(f"{len(canonical['duplicates'])} canonical target(s) shared by multiple pages")
     if redirects["loops"]:
         issues.append(f"{len(redirects['loops'])} redirect loop(s) detected")
     if broken_links:
-        issues.append(f"{len(broken_links)} broken link(s) detected")
+        for link in broken_links[:_MAX_LOCATED_ISSUES]:
+            issues.append(_describe_broken_link(link))
+        remainder = len(broken_links) - _MAX_LOCATED_ISSUES
+        if remainder > 0:
+            issues.append(f"+{remainder} more broken link(s) (see full results)")
+    skipped_links = broken_result["links_found"] - broken_result["links_checked"]
+    if skipped_links > 0:
+        issues.append(
+            f"{skipped_links} internal link(s) were not checked for this audit (checked the first "
+            f"{broken_result['links_checked']} of {broken_result['links_found']} found) -- there may be "
+            "more broken links than shown above"
+        )
 
     score = _compute_score(robots, sitemap, canonical, redirects, broken_links, url_structure)
 
@@ -212,6 +259,8 @@ async def audit_technical(crawl: CrawlResult) -> dict[str, Any]:
         "canonical": canonical,
         "redirects": redirects,
         "broken_links": broken_links,
+        "broken_links_checked": broken_result["links_checked"],
+        "broken_links_found_total": broken_result["links_found"],
         "url_structure": url_structure,
         "issues": issues,
         "passed": [] if issues else ["No technical SEO issues detected"],

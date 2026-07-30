@@ -22,17 +22,44 @@ _SKIP_EXTENSIONS = (
 )
 _SKIP_SCHEMES = ("mailto:", "tel:", "javascript:")
 _HTTP_TIMEOUT = httpx.Timeout(6.0)
-_NAV_TIMEOUT_MS = 10_000
+_NAV_TIMEOUT_MS = 18_000
 # A too-tight nav timeout doesn't just mean "one page missing" -- when it's
 # the seed/homepage that fails, onpage/content/mobile all cascade to a
 # score of 0 (they have nothing to analyze), which reads as a data-quality
 # bug, not just slowness. Measured this happening in practice at 7s.
-_LOAD_PAGE_RETRIES = 1  # one retry on a transient nav failure/timeout
+# Two retries (three attempts total) on a transient nav failure/timeout --
+# a real shared-hosting site still showed an occasional page timing out
+# even at concurrency=5 with one retry (~1 in 51 pages, measured directly).
+# The extra attempt only costs time on the rare page that's actually
+# flaking, and there's headroom for it in the crawl's own outer timeout.
+_LOAD_PAGE_RETRIES = 2
 _MAX_SUB_SITEMAPS = 5  # cap fan-out for a sitemapindex (some sites declare dozens, one per locale/section)
 _MAX_SITEMAP_CANDIDATES = 3
 _DISCOVERY_TIMEOUT = 6.0  # hard deadline for robots.txt + sitemap discovery, see crawl_site()
+# httpx's bare default request (UA "python-httpx/x.x.x", no Accept-Language
+# at all) gets 403'd by some hosting-provider edges/WAFs even though the
+# same host serves the page fine to a real browser -- confirmed by testing
+# directly against a real site's edge (Hostinger's "hcdn") that the missing
+# Accept-Language header, not the User-Agent, was what triggered the block.
+# Playwright's page fetches already look like a browser, but the raw httpx
+# calls below (robots.txt, sitemap, link-existence checks) need this set
+# explicitly.
+BROWSER_REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 ProgressCallback = Callable[[int, int], Awaitable[None]]
+
+
+@dataclass
+class LinkOccurrence:
+    url: str
+    text: str
 
 
 @dataclass
@@ -45,6 +72,10 @@ class CrawledPage:
     redirect_chain: list[str] = field(default_factory=list)
     internal_links: list[str] = field(default_factory=list)
     external_links: list[str] = field(default_factory=list)
+    # Every internal <a> occurrence with its visible text, not deduped --
+    # lets downstream checks (e.g. broken-link reporting) say exactly which
+    # link, with what label, on which page, instead of just a bare count.
+    internal_link_occurrences: list[LinkOccurrence] = field(default_factory=list)
     fetch_error: str | None = None
 
 
@@ -184,12 +215,26 @@ async def _load_page(browser: Browser, url: str) -> CrawledPage:
     return result
 
 
+_MAX_LINK_OCCURRENCES_PER_PAGE = 200  # bound memory on nav-heavy pages; occurrences are only used for issue reporting
+
+
+def _anchor_label(anchor) -> str:
+    text = anchor.get_text(strip=True)
+    if text:
+        return text
+    # Icon-only buttons/links (nav toggles, social icons) have no visible
+    # text -- fall back to accessible labels so the link is still nameable
+    # in an issue description instead of showing up blank.
+    return (anchor.get("aria-label") or anchor.get("title") or "").strip()
+
+
 def _extract_links(page: CrawledPage, base_netloc: str) -> None:
     if not page.html:
         return
     soup = BeautifulSoup(page.html, "lxml")
     internal: set[str] = set()
     external: set[str] = set()
+    occurrences: list[LinkOccurrence] = []
     for anchor in soup.find_all("a", href=True):
         href = urljoin(page.url, anchor["href"].strip())
         href = href.split("#", 1)[0]
@@ -197,27 +242,49 @@ def _extract_links(page: CrawledPage, base_netloc: str) -> None:
             continue
         if _is_same_domain(href, base_netloc):
             internal.add(href)
+            if len(occurrences) < _MAX_LINK_OCCURRENCES_PER_PAGE:
+                occurrences.append(LinkOccurrence(url=href, text=_anchor_label(anchor)))
         else:
             external.add(href)
     page.internal_links = sorted(internal)
     page.external_links = sorted(external)
+    page.internal_link_occurrences = occurrences
 
 
 async def crawl_site(
     url: str,
     *,
-    max_pages: int = 10,
-    concurrency: int = 15,
-    # Must comfortably exceed a single page's worst case (nav timeout x up
-    # to 1 retry = 20s) -- otherwise a legitimate retry on a slow page gets
-    # cut off by this outer deadline before it even gets a chance to help.
-    timeout: float = 24.0,
+    # Covers a full small-to-medium business/marketing site with real
+    # headroom -- measured a real 51-55 page site (sitemap pages + blog
+    # posts discovered via links) fully crawling well under this cap.
+    # Deliberately not "unlimited": a large catalog/blog site (thousands of
+    # pages) would blow the time budget and hammer the target server for no
+    # proportional benefit inside a single synchronous audit.
+    max_pages: int = 75,
+    # Real shared hosting can buckle under this many simultaneous Playwright
+    # page loads -- measured directly against a live shared-hosting site:
+    # 5 concurrent requests peaked at 8.8s; 8 concurrent produced 14 false
+    # "broken" pages (real pages that just didn't respond fast enough under
+    # that load) out of 51, 10 concurrent produced 24. That's not the site
+    # being down, it's us self-inflicting timeouts that then get
+    # misreported as broken links. Capped lower to keep results accurate on
+    # slower hosts, at the cost of some crawl speed on hosts that could
+    # truly handle more.
+    concurrency: int = 5,
+    # Must comfortably exceed real full-site timing at the settings above --
+    # measured a real ~51-55 page site completing in 42-47s on one run, but
+    # 103s+ (and getting cut short at 42 pages) on another -- shared-hosting
+    # response times vary meaningfully run to run, so this needs real
+    # margin above the best-case number, not just the best case itself.
+    timeout: float = 150.0,
     on_progress: ProgressCallback | None = None,
 ) -> CrawlResult:
     base_netloc = _normalize_netloc(urlparse(url).netloc)
 
     async def _discover() -> tuple[str | None, str | None, list[str], str | None]:
-        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=_HTTP_TIMEOUT, follow_redirects=True, headers=BROWSER_REQUEST_HEADERS
+        ) as client:
             robots_txt, robots_error, sitemap_hints = await _fetch_robots_txt(client, url)
 
             sitemap_candidates = (sitemap_hints or [urljoin(url, "/sitemap.xml")])[:_MAX_SITEMAP_CANDIDATES]

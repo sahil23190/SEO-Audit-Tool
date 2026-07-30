@@ -63,15 +63,15 @@ def _extract_microdata(soup: BeautifulSoup) -> list[str]:
     return found
 
 
-def audit_schema(crawl: CrawlResult) -> dict[str, Any]:
+def audit_schema(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
     all_types: set[str] = set()
     errors: list[dict[str, str]] = []
     per_page: dict[str, list[str]] = {}
 
     for page in crawl.pages:
-        if not page.html:
+        if page.url not in pages_html:
             continue
-        soup = BeautifulSoup(page.html, "lxml")
+        soup = pages_html[page.url]
         jsonld_types, jsonld_errors = _extract_jsonld(soup, page.url)
         microdata_types = _extract_microdata(soup)
         page_types = sorted(set(jsonld_types) | set(microdata_types))

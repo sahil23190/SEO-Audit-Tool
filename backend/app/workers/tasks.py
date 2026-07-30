@@ -1,6 +1,6 @@
 """Arq task definitions. `run_audit_job` is the single entry point enqueued
 by `POST /audit`; it owns the full pipeline for one audit: crawl -> run the
-6 analysis modules + PageSpeed -> weighted score -> AI recommendations ->
+7 analysis modules + PageSpeed -> weighted score -> AI recommendations ->
 PDF report -> persist. Transient crawl failures are retried with backoff
 (see `_MAX_CRAWL_TRIES`, which must match `WorkerSettings.max_tries`); a
 webhook fires on both terminal outcomes if `WEBHOOK_URL` is configured.
@@ -12,13 +12,14 @@ from datetime import datetime, timezone
 from typing import Any
 
 from arq import Retry
+from bs4 import BeautifulSoup
 
 from app.core.config import get_settings
 from app.core.supabase_client import get_supabase_admin
 from app.db.queries import get_audit_row, update_audit_status, upsert_audit_result, upsert_seo_score
 from app.services import (
-    ai_engine, content_seo, crawler, mobile_audit, onpage_seo, pdf_generator, performance, schema_audit,
-    scoring, security_audit, technical_seo, webhook,
+    ai_engine, content_seo, crawler, geo_aeo_audit, mobile_audit, onpage_seo, pdf_generator, performance,
+    schema_audit, scoring, security_audit, technical_seo, webhook,
 )
 
 logger = logging.getLogger(__name__)
@@ -88,19 +89,32 @@ async def run_audit_job(ctx: dict[str, Any], audit_id: str) -> None:
     try:
         update_audit_status(db, audit_id=audit_id, status="analyzing", progress=30)
 
+        # Parsed once here and shared read-only across every module below
+        # that needs it (technical/onpage/content/schema/mobile/geo_aeo) --
+        # each used to call BeautifulSoup(page.html, "lxml") independently,
+        # which measured as 204 redundant parses (51 pages x 4 of these
+        # modules, in a profiled run) and roughly half of the whole
+        # analysis window. Safe to share across the threaded modules below
+        # (asyncio.to_thread) because nothing may mutate it -- the one
+        # place that used to (content_seo/geo_aeo_audit's _visible_text,
+        # via .decompose()) now copies first. security_audit and
+        # performance don't touch page HTML at all, so they don't take it.
+        pages_html = {page.url: BeautifulSoup(page.html, "lxml") for page in crawl.pages if page.html}
+
         # PageSpeed is a real server-side Lighthouse run (commonly 15-30s)
         # and doesn't depend on any of the other modules' output, so it runs
         # in the same gather() rather than being awaited afterward -- that
         # used to add its full latency on top of everything else instead of
         # overlapping with it.
-        technical, onpage, content, schema, security, mobile, perf = await asyncio.gather(
-            technical_seo.audit_technical(crawl),
-            asyncio.to_thread(onpage_seo.audit_onpage, crawl),
-            asyncio.to_thread(content_seo.audit_content, crawl),
-            asyncio.to_thread(schema_audit.audit_schema, crawl),
+        technical, onpage, content, schema, security, mobile, perf, geo_aeo = await asyncio.gather(
+            technical_seo.audit_technical(crawl, pages_html),
+            asyncio.to_thread(onpage_seo.audit_onpage, crawl, pages_html),
+            asyncio.to_thread(content_seo.audit_content, crawl, pages_html),
+            asyncio.to_thread(schema_audit.audit_schema, crawl, pages_html),
             security_audit.audit_security(crawl),
-            mobile_audit.audit_mobile(crawl),
+            mobile_audit.audit_mobile(crawl, pages_html),
             performance.fetch_pagespeed(url, api_key=settings.google_pagespeed_api_key),
+            asyncio.to_thread(geo_aeo_audit.audit_geo_aeo, crawl, pages_html),
         )
 
         update_audit_status(db, audit_id=audit_id, status="analyzing", progress=70)
@@ -113,6 +127,7 @@ async def run_audit_job(ctx: dict[str, Any], audit_id: str) -> None:
             "security": security,
             "mobile": mobile,
             "performance": perf,
+            "geo_aeo": geo_aeo,
         }
         for section, data in sections.items():
             upsert_audit_result(db, audit_id=audit_id, section=section, data=data)
@@ -125,6 +140,7 @@ async def run_audit_job(ctx: dict[str, Any], audit_id: str) -> None:
                 content=content["score"],
                 security=security["score"],
                 schema=schema["score"],
+                geo_aeo=geo_aeo["score"],
             )
         )
         upsert_seo_score(db, audit_id=audit_id, score=score)

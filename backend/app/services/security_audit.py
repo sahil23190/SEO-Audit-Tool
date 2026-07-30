@@ -1,3 +1,5 @@
+
+
 """Security audit: SSL certificate validity, HSTS, CSP, X-Frame-Options,
 and other security response headers. Consumes a `CrawlResult` from
 `services.crawler` and returns a dict matching `audit_results.data` for
@@ -84,16 +86,23 @@ async def audit_security(crawl: CrawlResult) -> dict[str, Any]:
         "valid": False, "expires_at": None, "days_remaining": None, "error": "site is not served over https"
     }
 
-    homepage_headers = crawl.pages[0].headers if crawl.pages else {}
+    # pages[0] is NOT reliably the homepage: pages are appended in whatever
+    # order concurrent crawl workers finish, not the order they were queued
+    # in -- a faster-responding page can easily land first. Match on
+    # base_url explicitly so the "on the homepage" text below is actually
+    # true, not just usually true.
+    homepage = next((p for p in crawl.pages if p.url == crawl.base_url), crawl.pages[0] if crawl.pages else None)
+    homepage_headers = homepage.headers if homepage else {}
     headers_result = _audit_headers(homepage_headers)
 
+    page_ref = f"(checked on the homepage: {homepage.url})" if homepage else ""
     issues: list[str] = []
     if not is_https:
-        issues.append("Site is not served over HTTPS")
+        issues.append(f"Site is not served over HTTPS: {crawl.base_url}")
     elif not ssl_result["valid"]:
-        issues.append(f"SSL certificate invalid: {ssl_result['error']}")
+        issues.append(f"SSL certificate invalid for {parsed.hostname}: {ssl_result['error']}")
     if headers_result["missing"]:
-        issues.append(f"Missing security headers: {', '.join(headers_result['missing'])}")
+        issues.append(f"Missing security headers: {', '.join(headers_result['missing'])} {page_ref}")
 
     score = _compute_score(ssl_result, headers_result, is_https)
 

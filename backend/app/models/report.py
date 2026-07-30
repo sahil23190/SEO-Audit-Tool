@@ -11,6 +11,7 @@ class SeoScoreOut(BaseModel):
     onpage_score: float
     performance_score: float
     content_score: float
+    geo_aeo_score: float
     security_score: float
     schema_score: float
 

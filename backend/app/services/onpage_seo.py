@@ -17,10 +17,6 @@ _DESCRIPTION_MIN = 70
 _DESCRIPTION_MAX = 160
 
 
-def _page_soup(html: str) -> BeautifulSoup:
-    return BeautifulSoup(html, "lxml")
-
-
 def _audit_titles(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
     missing: list[str] = []
     too_short: list[str] = []
@@ -136,9 +132,17 @@ def _compute_score(titles, descriptions, headings, images, links, page_count: in
     return max(round(score, 2), 0.0)
 
 
-def audit_onpage(crawl: CrawlResult) -> dict[str, Any]:
-    pages_html = {page.url: _page_soup(page.html) for page in crawl.pages if page.html}
+_MAX_LOCATED_ISSUES = 5  # named examples per issue type before collapsing to a "+N more" summary
 
+
+def _located_issue(label: str, urls: list[str]) -> str:
+    shown = ", ".join(urls[:_MAX_LOCATED_ISSUES])
+    remainder = len(urls) - _MAX_LOCATED_ISSUES
+    tail = f" (+{remainder} more)" if remainder > 0 else ""
+    return f"{len(urls)} {label}: {shown}{tail}"
+
+
+def audit_onpage(crawl: CrawlResult, pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
     titles = _audit_titles(pages_html)
     descriptions = _audit_meta_descriptions(pages_html)
     headings = _audit_headings(pages_html)
@@ -147,19 +151,22 @@ def audit_onpage(crawl: CrawlResult) -> dict[str, Any]:
 
     issues: list[str] = []
     if titles["missing"]:
-        issues.append(f"{len(titles['missing'])} page(s) missing a title tag")
+        issues.append(_located_issue("page(s) missing a title tag", titles["missing"]))
     if titles["duplicates"]:
         issues.append(f"{len(titles['duplicates'])} duplicate title(s)")
     if descriptions["missing"]:
-        issues.append(f"{len(descriptions['missing'])} page(s) missing a meta description")
+        issues.append(_located_issue("page(s) missing a meta description", descriptions["missing"]))
     if headings["missing_h1"]:
-        issues.append(f"{len(headings['missing_h1'])} page(s) missing an H1")
+        issues.append(_located_issue("page(s) missing an H1", headings["missing_h1"]))
     if headings["multiple_h1"]:
         issues.append(f"{len(headings['multiple_h1'])} page(s) with multiple H1 tags")
     if images["missing_alt"]:
-        issues.append(f"{len(images['missing_alt'])} image(s) missing alt text")
+        examples = [f"{img['src']} (on {img['page']})" for img in images["missing_alt"][:_MAX_LOCATED_ISSUES]]
+        remainder = len(images["missing_alt"]) - _MAX_LOCATED_ISSUES
+        tail = f" (+{remainder} more)" if remainder > 0 else ""
+        issues.append(f"{len(images['missing_alt'])} image(s) missing alt text: {'; '.join(examples)}{tail}")
     if links["orphan_pages"]:
-        issues.append(f"{len(links['orphan_pages'])} orphan page(s) detected")
+        issues.append(_located_issue("orphan page(s) detected", links["orphan_pages"]))
 
     score = _compute_score(titles, descriptions, headings, images, links, len(pages_html))
 

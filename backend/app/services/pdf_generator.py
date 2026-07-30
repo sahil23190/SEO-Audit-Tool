@@ -31,8 +31,9 @@ _SECTION_LABELS = {
     "security": "Security",
     "mobile": "Mobile SEO",
     "performance": "Performance (Core Web Vitals)",
+    "geo_aeo": "AI Search Readiness (GEO/AEO)",
 }
-_WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "security", "schema"]
+_WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "geo_aeo", "security", "schema"]
 
 
 def _prepare_context(audit_data: dict[str, Any]) -> dict[str, Any]:

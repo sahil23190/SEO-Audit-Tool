@@ -26,6 +26,7 @@ export function ScoreSummary({
     onpage: score.onpage_score,
     performance: score.performance_score,
     content: score.content_score,
+    geo_aeo: score.geo_aeo_score,
     security: score.security_score,
     schema: score.schema_score,
   };

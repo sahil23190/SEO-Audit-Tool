@@ -8,11 +8,12 @@ export const SECTION_LABELS: Record<string, string> = {
   security: "Security",
   mobile: "Mobile SEO",
   performance: "Performance",
+  geo_aeo: "AI Search Readiness (GEO/AEO)",
 };
 
-// The 6 categories that feed the weighted overall score (mobile is audited
+// The 7 categories that feed the weighted overall score (mobile is audited
 // but isn't part of the weighted formula -- see backend services/scoring.py).
-export const WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "security", "schema"];
+export const WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "geo_aeo", "security", "schema"];
 
 export interface DashboardStats {
   totalIssues: number;

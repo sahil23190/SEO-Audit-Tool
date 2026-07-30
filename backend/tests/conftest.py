@@ -1,9 +1,12 @@
 import asyncio
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.core.config import get_settings
-from app.services import content_seo, mobile_audit, onpage_seo, schema_audit, security_audit, technical_seo
+from app.services import (
+    content_seo, geo_aeo_audit, mobile_audit, onpage_seo, schema_audit, security_audit, technical_seo,
+)
 from app.services.crawler import crawl_site
 from tests.fixture_site import start_fixture_site
 
@@ -41,17 +44,20 @@ def crawl_result(fixture_site_url):
 
 @pytest.fixture(scope="session")
 def audit_results(crawl_result):
+    pages_html = {page.url: BeautifulSoup(page.html, "lxml") for page in crawl_result.pages if page.html}
+
     async def _run_all():
         return await asyncio.gather(
-            technical_seo.audit_technical(crawl_result),
-            asyncio.to_thread(onpage_seo.audit_onpage, crawl_result),
-            asyncio.to_thread(content_seo.audit_content, crawl_result),
-            asyncio.to_thread(schema_audit.audit_schema, crawl_result),
+            technical_seo.audit_technical(crawl_result, pages_html),
+            asyncio.to_thread(onpage_seo.audit_onpage, crawl_result, pages_html),
+            asyncio.to_thread(content_seo.audit_content, crawl_result, pages_html),
+            asyncio.to_thread(schema_audit.audit_schema, crawl_result, pages_html),
             security_audit.audit_security(crawl_result),
-            mobile_audit.audit_mobile(crawl_result),
+            mobile_audit.audit_mobile(crawl_result, pages_html),
+            asyncio.to_thread(geo_aeo_audit.audit_geo_aeo, crawl_result, pages_html),
         )
 
-    technical, onpage, content, schema, security, mobile = asyncio.run(_run_all())
+    technical, onpage, content, schema, security, mobile, geo_aeo = asyncio.run(_run_all())
     return {
         "technical": technical,
         "onpage": onpage,
@@ -59,4 +65,5 @@ def audit_results(crawl_result):
         "schema": schema,
         "security": security,
         "mobile": mobile,
+        "geo_aeo": geo_aeo,
     }
