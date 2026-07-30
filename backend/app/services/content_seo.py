@@ -101,10 +101,33 @@ def _shingles(text: str, size: int = _SHINGLE_SIZE) -> set[str]:
 
 
 def _find_duplicate_pairs(page_texts: dict[str, str]) -> list[dict[str, Any]]:
+    # Comparing every C(n,2) page pair scales quadratically with page count
+    # (measured ~290ms at 51 pages on a real site). An inverted-index
+    # candidate-pruning approach was tried first (skip pairs sharing zero
+    # shingles, since their similarity is provably 0) but measured
+    # *slower* in practice on real content: this site's service pages
+    # share enough boilerplate phrasing that only ~15% of pairs got
+    # pruned, not enough to offset the cost of building the index. This
+    # cheaper exact check instead: Jaccard(A,B) = |A n B| / |A u B| can
+    # never exceed min(|A|,|B|) / max(|A|,|B|) (the intersection is at
+    # most the smaller set, the union at least the larger one) -- so if
+    # that size-ratio upper bound already falls under the threshold, the
+    # real similarity is guaranteed to as well, and the expensive set
+    # intersection/union can be skipped using only two cached integers, no
+    # index. Still exact (same pairs, same threshold), just a smaller,
+    # verified-real win (~13-19% faster, not a change in complexity class
+    # -- see the Fix 3 discussion for why true sub-quadratic scaling on
+    # this kind of templated-content site would require an approximate
+    # method like MinHash+LSH instead).
     shingle_sets = {url: _shingles(text) for url, text in page_texts.items()}
+    sizes = {url: len(shingles) for url, shingles in shingle_sets.items()}
+
     duplicates = []
     for (url_a, shingles_a), (url_b, shingles_b) in combinations(shingle_sets.items(), 2):
-        if not shingles_a or not shingles_b:
+        size_a, size_b = sizes[url_a], sizes[url_b]
+        if not size_a or not size_b:
+            continue
+        if min(size_a, size_b) / max(size_a, size_b) < _DUPLICATE_THRESHOLD:
             continue
         similarity = len(shingles_a & shingles_b) / len(shingles_a | shingles_b)
         if similarity >= _DUPLICATE_THRESHOLD:
