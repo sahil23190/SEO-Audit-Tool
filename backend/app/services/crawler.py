@@ -36,6 +36,12 @@ _LOAD_PAGE_RETRIES = 2
 _MAX_SUB_SITEMAPS = 5  # cap fan-out for a sitemapindex (some sites declare dozens, one per locale/section)
 _MAX_SITEMAP_CANDIDATES = 3
 _DISCOVERY_TIMEOUT = 6.0  # hard deadline for robots.txt + sitemap discovery, see crawl_site()
+# A site explicitly asking to be crawled slower (robots.txt Crawl-delay)
+# should not just be ignored because our own concurrency cap already
+# behaves reasonably by default -- but an unbounded value would let one
+# site's declared preference swallow the whole audit's time budget, so
+# it's honored up to this ceiling rather than verbatim.
+_MAX_CRAWL_DELAY = 5.0
 # httpx's bare default request (UA "python-httpx/x.x.x", no Accept-Language
 # at all) gets 403'd by some hosting-provider edges/WAFs even though the
 # same host serves the page fine to a real browser -- confirmed by testing
@@ -312,9 +318,13 @@ async def crawl_site(
         sitemap_urls, sitemap_error = [], f"sitemap discovery exceeded {_DISCOVERY_TIMEOUT:.0f}s"
 
     robots_parser: RobotFileParser | None = None
+    crawl_delay: float | None = None
     if robots_txt is not None:
         robots_parser = RobotFileParser()
         robots_parser.parse(robots_txt.splitlines())
+        declared_delay = robots_parser.crawl_delay("*")
+        if declared_delay is not None:
+            crawl_delay = min(float(declared_delay), _MAX_CRAWL_DELAY)
 
     seen: set[str] = {url}
     queue: asyncio.Queue[str] = asyncio.Queue()
@@ -370,6 +380,9 @@ async def crawl_site(
 
                     if on_progress is not None:
                         await on_progress(page_count, max_pages)
+
+                    if crawl_delay:
+                        await asyncio.sleep(crawl_delay)
                 finally:
                     queue.task_done()
 
