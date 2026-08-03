@@ -64,6 +64,18 @@ def _not_crawled_pages(sections: dict[str, Any]) -> list[dict[str, Any]]:
     return pages
 
 
+def _orphan_pages(sections: dict[str, Any]) -> list[str]:
+    # Sourced from onpage_seo's internal_links.orphan_pages -- pages that
+    # fetched successfully but aren't reachable via any link from another
+    # crawled page. Previously only ever appeared as one bullet buried in
+    # the On-Page SEO issue list ("4 orphan page(s) detected: url1, ...");
+    # broken out into its own block for the same reason "Pages Not
+    # Successfully Crawled" was -- this is a distinct, structural finding
+    # (nothing on the site points here) worth seeing on its own, not
+    # folded in alongside missing titles and thin content.
+    return sections.get("onpage", {}).get("internal_links", {}).get("orphan_pages", [])
+
+
 def _prepare_context(audit_data: dict[str, Any]) -> dict[str, Any]:
     sections = audit_data.get("sections", {})
     section_list = [
@@ -81,6 +93,7 @@ def _prepare_context(audit_data: dict[str, Any]) -> dict[str, Any]:
         "score": audit_data.get("score") or {},
         "sections": section_list,
         "not_crawled_pages": _not_crawled_pages(sections),
+        "orphan_pages": _orphan_pages(sections),
         "ai": audit_data.get("ai") or {},
         "chart_labels_json": json.dumps(chart_labels),
         "chart_scores_json": json.dumps(chart_scores),
