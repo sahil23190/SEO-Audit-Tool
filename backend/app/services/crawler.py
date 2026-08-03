@@ -8,7 +8,7 @@ Output feeds every other `services.*` audit module.
 import asyncio
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlunparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -33,6 +33,12 @@ _NAV_TIMEOUT_MS = 18_000
 # The extra attempt only costs time on the rare page that's actually
 # flaking, and there's headroom for it in the crawl's own outer timeout.
 _LOAD_PAGE_RETRIES = 2
+# Exponential backoff before each retry (1s, then 2s for our 2-retry cap)
+# rather than retrying immediately -- a transient failure caused by a
+# shared host being momentarily overloaded is more likely to have cleared
+# by the time we come back if we actually wait, instead of hammering the
+# same struggling host again right away.
+_RETRY_BACKOFF_BASE_SECONDS = 1.0
 _MAX_SUB_SITEMAPS = 5  # cap fan-out for a sitemapindex (some sites declare dozens, one per locale/section)
 _MAX_SITEMAP_CANDIDATES = 3
 _DISCOVERY_TIMEOUT = 6.0  # hard deadline for robots.txt + sitemap discovery, see crawl_site()
@@ -101,6 +107,34 @@ def _normalize_netloc(netloc: str) -> str:
 
 def _is_same_domain(url: str, base_netloc: str) -> bool:
     return _normalize_netloc(urlparse(url).netloc) == base_netloc
+
+
+def _normalize_url(url: str, *, scheme: str) -> str:
+    # Canonical form for crawl dedup (the `seen` set, the queue, and
+    # crawl.base_url) -- without this, the same page reachable via two
+    # different href spellings (a root-relative "/" link discovered
+    # mid-crawl vs. the bare seed URL with no trailing slash, or an
+    # explicit http:// link on an https:// site) gets queued and crawled
+    # as two separate CrawledPage entries. That silently breaks anything
+    # that depends on exact URL-string matching across pages -- confirmed
+    # in practice: onpage_seo's orphan-page detector starts its
+    # reachability BFS from crawl.base_url, and under concurrent,
+    # non-deterministic crawl order, whichever URL variant *didn't* get
+    # crawled as the "real" root left large parts of the link graph
+    # unreachable, mislabeling heavily-linked pages as orphans.
+    #
+    # `scheme` is always the site's own primary scheme (the one the audit
+    # was seeded with), not a hardcoded "https" -- forcing an http-only
+    # site's URLs to https would make every normalized URL fail to load.
+    # Host is lowercased and "www." is stripped (matching
+    # _normalize_netloc, so a link's dedup identity matches the same-domain
+    # check's notion of "the same site"). A trailing "/" is dropped from
+    # the path so the bare domain and its root ("example.com" vs.
+    # "example.com/") collapse to one form.
+    parsed = urlparse(url)
+    netloc = _normalize_netloc(parsed.netloc)
+    path = parsed.path.rstrip("/")
+    return urlunparse((scheme, netloc, path, parsed.params, parsed.query, ""))
 
 
 def _is_crawlable(url: str) -> bool:
@@ -210,12 +244,15 @@ async def _load_page(browser: Browser, url: str) -> CrawledPage:
     # A transient nav failure on the seed/homepage URL is disproportionately
     # costly -- every downstream module that needs page HTML (onpage,
     # content, mobile) scores 0 with nothing to analyze, not just "missing
-    # one page." A single retry catches the common case (one slow/blocked
-    # load) without meaningfully extending a healthy crawl's time (retries
-    # only happen on failure).
+    # one page." Retries catch the common case (a slow/blocked load, or a
+    # shared host momentarily struggling under concurrent load) without
+    # meaningfully extending a healthy crawl's time (retries, and the
+    # backoff delay before each one, only happen on failure -- a healthy
+    # page pays none of this).
     result = await _load_page_once(browser, url)
     attempts = 0
     while result.fetch_error is not None and attempts < _LOAD_PAGE_RETRIES:
+        await asyncio.sleep(_RETRY_BACKOFF_BASE_SECONDS * (2**attempts))
         attempts += 1
         result = await _load_page_once(browser, url)
     return result
@@ -234,7 +271,7 @@ def _anchor_label(anchor) -> str:
     return (anchor.get("aria-label") or anchor.get("title") or "").strip()
 
 
-def _extract_links(page: CrawledPage, base_netloc: str) -> None:
+def _extract_links(page: CrawledPage, base_netloc: str, base_scheme: str) -> None:
     if not page.html:
         return
     soup = BeautifulSoup(page.html, "lxml")
@@ -247,6 +284,13 @@ def _extract_links(page: CrawledPage, base_netloc: str) -> None:
         if not href or not _is_crawlable(href):
             continue
         if _is_same_domain(href, base_netloc):
+            # Normalized so this matches the exact same-page URL string
+            # used everywhere else (the `seen`/queue dedup, crawl.pages,
+            # crawl.base_url) -- see _normalize_url for why this matters.
+            # Not applied to external links: rewriting an unrelated site's
+            # scheme to match ours would be meaningless (and we never
+            # crawl external links anyway, only report them).
+            href = _normalize_url(href, scheme=base_scheme)
             internal.add(href)
             if len(occurrences) < _MAX_LINK_OCCURRENCES_PER_PAGE:
                 occurrences.append(LinkOccurrence(url=href, text=_anchor_label(anchor)))
@@ -286,6 +330,14 @@ async def crawl_site(
     on_progress: ProgressCallback | None = None,
 ) -> CrawlResult:
     base_netloc = _normalize_netloc(urlparse(url).netloc)
+    base_scheme = urlparse(url).scheme
+    # Normalized once, up front, so every use of `url` below (robots.txt/
+    # sitemap discovery, the `seen` dedup set, the queue, and finally
+    # CrawlResult.base_url) consistently uses the same canonical form that
+    # discovered links get normalized to in _extract_links -- otherwise
+    # the seed URL itself could mismatch the graph key a later-discovered
+    # link for the same page ends up under. See _normalize_url.
+    url = _normalize_url(url, scheme=base_scheme)
 
     async def _discover() -> tuple[str | None, str | None, list[str], str | None]:
         async with httpx.AsyncClient(
@@ -332,9 +384,11 @@ async def crawl_site(
     for sitemap_url in sitemap_urls:
         if len(seen) >= max_pages:
             break
-        if sitemap_url not in seen and _is_same_domain(sitemap_url, base_netloc):
-            seen.add(sitemap_url)
-            await queue.put(sitemap_url)
+        if _is_same_domain(sitemap_url, base_netloc):
+            sitemap_url = _normalize_url(sitemap_url, scheme=base_scheme)
+            if sitemap_url not in seen:
+                seen.add(sitemap_url)
+                await queue.put(sitemap_url)
 
     pages: list[CrawledPage] = []
     lock = asyncio.Lock()
@@ -365,7 +419,7 @@ async def crawl_site(
 
                     crawled = await _load_page(browser, next_url)
                     try:
-                        _extract_links(crawled, base_netloc)
+                        _extract_links(crawled, base_netloc, base_scheme)
                     except Exception:  # noqa: BLE001 -- a parsing quirk on one page must not sink the crawl
                         pass
 

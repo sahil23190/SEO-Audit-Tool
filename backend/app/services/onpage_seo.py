@@ -7,9 +7,11 @@ a 0-100 `score`.
 from collections import defaultdict
 from typing import Any
 
+from urllib.parse import urlparse
+
 from bs4 import BeautifulSoup
 
-from app.services.crawler import CrawlResult
+from app.services.crawler import CrawlResult, _normalize_url
 
 _TITLE_MIN = 30
 _TITLE_MAX = 60
@@ -96,10 +98,29 @@ def _audit_images(pages_html: dict[str, BeautifulSoup]) -> dict[str, Any]:
 
 
 def _audit_internal_links(crawl: CrawlResult) -> dict[str, Any]:
-    crawled_urls = {page.url for page in crawl.pages}
+    # A page whose fetch failed (network error, timeout -- see
+    # CrawledPage.fetch_error) tells us nothing about whether it's linked
+    # from elsewhere; labeling it "orphan" would misrepresent a fetch
+    # failure as a content-structure finding. Those pages are already
+    # surfaced separately via technical_seo's broken_links (which covers
+    # every page with fetch_error set or an error status, with the actual
+    # error and source page) -- orphan detection only considers pages we
+    # actually got content back from.
+    crawled_urls = {page.url for page in crawl.pages if page.fetch_error is None}
     linked_to: set[str] = set()
-    depth: dict[str, int] = {crawl.base_url: 0}
-    frontier = [crawl.base_url]
+    # Defensive: normalize crawl.base_url the same way crawler.py already
+    # normalizes every page/link URL, rather than trusting it arrives
+    # pre-normalized. crawl_site() normalizes its seed before this ever
+    # runs, so in practice these already match -- but if the BFS root
+    # below doesn't exactly string-match a real `graph` key, it silently
+    # produces a mass of false "orphan" pages instead of an error (this is
+    # exactly what happened before the crawler fix, when a root-relative
+    # "/" link resolved to a different string than a no-trailing-slash
+    # seed). Cheap insurance against that recurring via any future caller
+    # that doesn't share the crawler's own normalization.
+    base_url = _normalize_url(crawl.base_url, scheme=urlparse(crawl.base_url).scheme)
+    depth: dict[str, int] = {base_url: 0}
+    frontier = [base_url]
     graph = {page.url: page.internal_links for page in crawl.pages}
 
     while frontier:
@@ -112,7 +133,7 @@ def _audit_internal_links(crawl: CrawlResult) -> dict[str, Any]:
                     next_frontier.append(link)
         frontier = next_frontier
 
-    orphan_pages = [url for url in crawled_urls if url != crawl.base_url and url not in linked_to]
+    orphan_pages = [url for url in crawled_urls if url != base_url and url not in linked_to]
     deep_pages = [url for url, d in depth.items() if d > 3 and url in crawled_urls]
 
     return {"orphan_pages": orphan_pages, "deep_pages": deep_pages, "max_depth": max(depth.values(), default=0)}
