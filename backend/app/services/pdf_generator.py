@@ -36,6 +36,34 @@ _SECTION_LABELS = {
 _WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "geo_aeo", "security", "schema"]
 
 
+def _describe_crawl_failure(entry: dict[str, Any]) -> str:
+    if entry.get("status") == 0 or not entry.get("status"):
+        return f"Fetch failed: {entry.get('error') or 'unknown error'}"
+    return f"HTTP {entry['status']}"
+
+
+def _not_crawled_pages(sections: dict[str, Any]) -> list[dict[str, Any]]:
+    # Sourced from technical_seo's broken_links, which already covers
+    # every page that either failed to fetch outright (status 0,
+    # fetch_error set) or came back with an HTTP error status (404, 5xx,
+    # ...), each with the real error and the page/anchor it was found on.
+    # Surfaced here as its own prominent block so a failed fetch never
+    # reads as a "missing canonical tag" or "thin content" finding --
+    # those checks already skip pages that didn't fetch successfully, this
+    # just makes the distinction visible in the report itself, not just
+    # implicit in what's absent from the other sections.
+    broken_links = sections.get("technical", {}).get("broken_links", [])
+    pages = []
+    for entry in broken_links:
+        found_on = entry.get("found_on") or []
+        pages.append({
+            "url": entry["url"],
+            "reason": _describe_crawl_failure(entry),
+            "source": found_on[0]["page"] if found_on else None,
+        })
+    return pages
+
+
 def _prepare_context(audit_data: dict[str, Any]) -> dict[str, Any]:
     sections = audit_data.get("sections", {})
     section_list = [
@@ -52,6 +80,7 @@ def _prepare_context(audit_data: dict[str, Any]) -> dict[str, Any]:
         "generated_at": audit_data.get("generated_at"),
         "score": audit_data.get("score") or {},
         "sections": section_list,
+        "not_crawled_pages": _not_crawled_pages(sections),
         "ai": audit_data.get("ai") or {},
         "chart_labels_json": json.dumps(chart_labels),
         "chart_scores_json": json.dumps(chart_scores),

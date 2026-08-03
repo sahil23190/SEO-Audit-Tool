@@ -85,6 +85,7 @@
   .cta p { max-width: 420px; color: #cbd5e1; }
   .cta .punchline { font-size: 14px; font-weight: 700; color: #60a5fa; margin-top: 10px; }
   .cta .footer-note { color: #64748b; }
+  .not-crawled-note { color: #64748b; font-size: 9.5px; margin: -4px 0 10px; }
 </style>
 </head>
 <body>
@@ -114,6 +115,27 @@
     <canvas id="scoreChart" width="600" height="230"></canvas>
   </div>
 </section>
+
+{% if not_crawled_pages %}
+<section class="page">
+  <h2>Pages Not Successfully Crawled</h2>
+  <p class="not-crawled-note">These pages did not load during the crawl (network failure, timeout, or an error
+     response) and are excluded from every content/metadata finding below -- they are not the same as a page that
+     loaded but has an actual SEO issue.</p>
+  <table>
+    <thead><tr><th>Page</th><th>Reason</th><th>Found on</th></tr></thead>
+    <tbody>
+      {% for p in not_crawled_pages %}
+      <tr>
+        <td>{{ p.url }}</td>
+        <td class="issue">{{ p.reason }}</td>
+        <td>{{ p.source or "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 
 <section class="page">
   <h2>Audit Findings</h2>
