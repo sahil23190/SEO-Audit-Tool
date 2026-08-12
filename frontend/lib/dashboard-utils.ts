@@ -15,6 +15,37 @@ export const SECTION_LABELS: Record<string, string> = {
 // but isn't part of the weighted formula -- see backend services/scoring.py).
 export const WEIGHTED_SECTIONS = ["technical", "onpage", "performance", "content", "geo_aeo", "security", "schema"];
 
+/** Shared score->color-tier mapping, used by both the stat tiles and every
+ * SectionCard so a "60" always reads as the same color everywhere. */
+export function scoreVariant(score: number): "success" | "warning" | "danger" {
+  if (score >= 85) return "success";
+  if (score >= 60) return "warning";
+  return "danger";
+}
+
+export interface SectionNavItem {
+  id: string;
+  label: string;
+}
+
+/** Builds the sidebar's "On This Page" jump list once results are loaded --
+ * overview first, then one entry per audited section (in whatever order the
+ * backend returned them), then AI Recommendations/Roadmap if present. */
+export function buildSectionNavItems(
+  sectionEntries: { section: string; data: SectionResult }[],
+  hasAi: boolean,
+): SectionNavItem[] {
+  const items: SectionNavItem[] = [{ id: "section-overview", label: "Overview" }];
+  for (const { section } of sectionEntries) {
+    items.push({ id: `section-${section}`, label: SECTION_LABELS[section] ?? section });
+  }
+  if (hasAi) {
+    items.push({ id: "section-ai-recommendations", label: "AI Recommendations" });
+    items.push({ id: "section-roadmap", label: "Roadmap" });
+  }
+  return items;
+}
+
 export interface DashboardStats {
   totalIssues: number;
   totalPassed: number;

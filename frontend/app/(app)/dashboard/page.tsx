@@ -3,18 +3,20 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { CategoryScoreCard } from "@/components/dashboard/category-score-card";
+import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { RecommendationsPanel } from "@/components/dashboard/recommendations-panel";
 import { RoadmapPanel } from "@/components/dashboard/roadmap-panel";
-import { ScoreSummary } from "@/components/dashboard/score-summary";
 import { SectionCard } from "@/components/dashboard/section-card";
-import { Button } from "@/components/ui/button";
+import { StatTiles } from "@/components/dashboard/stat-tiles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import {
   type Audit, type AiRecommendations, type AuditResultsOut, type AuditStatus, type ReportOut, type SectionResult,
   getAudit, getAuditPdf, getAuditResults, getAuditStatus,
 } from "@/lib/api";
-import { SECTION_LABELS, computeDashboardStats } from "@/lib/dashboard-utils";
+import { useDashboardNav } from "@/lib/dashboard-nav-context";
+import { SECTION_LABELS, buildSectionNavItems, computeDashboardStats } from "@/lib/dashboard-utils";
 
 const POLL_INTERVAL_MS = 2000;
 const IN_PROGRESS_STATUSES: AuditStatus[] = ["pending", "crawling", "analyzing", "generating_report"];
@@ -22,6 +24,7 @@ const IN_PROGRESS_STATUSES: AuditStatus[] = ["pending", "crawling", "analyzing",
 function DashboardContent() {
   const searchParams = useSearchParams();
   const auditId = searchParams.get("audit");
+  const { setSections } = useDashboardNav();
 
   const [audit, setAudit] = useState<Audit | null>(null);
   const [status, setStatus] = useState<AuditStatus | null>(null);
@@ -66,6 +69,23 @@ function DashboardContent() {
     };
   }, [auditId]);
 
+  // Report the loaded audit's sections up to the sidebar's "On This Page"
+  // jump list, and clear them on unmount so stale links don't linger once
+  // the user navigates away (e.g. to /audits).
+  useEffect(() => {
+    if (!results || !results.score) {
+      setSections([]);
+      return;
+    }
+    const sectionEntries = results.sections.filter((s) => s.section !== "ai_recommendations") as {
+      section: string;
+      data: SectionResult;
+    }[];
+    const hasAi = results.sections.some((s) => s.section === "ai_recommendations");
+    setSections(buildSectionNavItems(sectionEntries, hasAi));
+    return () => setSections([]);
+  }, [results, setSections]);
+
   if (!auditId) {
     return <p className="text-foreground/60">No audit id provided. Start a new audit from the home page.</p>;
   }
@@ -101,7 +121,7 @@ function DashboardContent() {
     );
   }
 
-  if (!results || !results.score) {
+  if (!results || !results.score || !audit) {
     return <p className="text-foreground/60">Loading results...</p>;
   }
 
@@ -114,31 +134,17 @@ function DashboardContent() {
   const stats = computeDashboardStats(sectionEntries);
 
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">{audit?.url}</h1>
-          {audit?.completed_at && (
-            <p className="text-sm text-foreground/50">
-              Audited on {new Date(audit.completed_at).toLocaleString()}
-            </p>
-          )}
-        </div>
-        {pdf ? (
-          <a href={pdf.pdf_url} target="_blank" rel="noreferrer">
-            <Button>Download PDF Report</Button>
-          </a>
-        ) : (
-          <Button disabled>PDF generating...</Button>
-        )}
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <DashboardHeader audit={audit} pdf={pdf} />
 
-      <ScoreSummary
+      <StatTiles
         score={results.score}
         totalIssues={stats.totalIssues}
         totalPassed={stats.totalPassed}
         criticalCount={stats.criticalIssues.length}
       />
+
+      <CategoryScoreCard score={results.score} />
 
       {stats.criticalIssues.length > 0 && (
         <Card>
@@ -155,22 +161,26 @@ function DashboardContent() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sectionEntries.map(({ section, data }) => (
-          <SectionCard key={section} label={SECTION_LABELS[section] ?? section} data={data} />
+          <div key={section} id={`section-${section}`} className="scroll-mt-24">
+            <SectionCard section={section} label={SECTION_LABELS[section] ?? section} data={data} />
+          </div>
         ))}
       </div>
 
-      <RecommendationsPanel ai={ai} />
-      <RoadmapPanel ai={ai} />
+      <div id="section-ai-recommendations" className="scroll-mt-24">
+        <RecommendationsPanel ai={ai} />
+      </div>
+      <div id="section-roadmap" className="scroll-mt-24">
+        <RoadmapPanel ai={ai} />
+      </div>
     </div>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <main className="flex min-h-[calc(100vh-56px)] flex-col items-center gap-6 px-4 py-10">
-      <Suspense fallback={<p className="text-foreground/60">Loading...</p>}>
-        <DashboardContent />
-      </Suspense>
-    </main>
+    <Suspense fallback={<p className="text-foreground/60">Loading...</p>}>
+      <DashboardContent />
+    </Suspense>
   );
 }

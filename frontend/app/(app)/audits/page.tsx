@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Globe } from "lucide-react";
 
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export default function AuditsPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
+    <div className="flex w-full max-w-3xl flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">My Audits</h1>
         <Link href="/">
@@ -73,11 +74,14 @@ export default function AuditsPage() {
             <Link key={audit.id} href={`/dashboard?audit=${audit.id}`}>
               <Card className="transition-colors hover:bg-white/5">
                 <CardContent className="flex items-center justify-between gap-4 py-4">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{audit.url}</p>
-                    <p className="text-xs text-foreground/50">
-                      {new Date(audit.created_at).toLocaleString()}
-                    </p>
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <Globe className="mt-0.5 h-4 w-4 shrink-0 text-foreground/40" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{audit.url}</p>
+                      <p className="text-xs text-foreground/50">
+                        {new Date(audit.created_at).toLocaleString()}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     {audit.score !== null && (
@@ -93,6 +97,6 @@ export default function AuditsPage() {
           ))}
         </div>
       )}
-    </main>
+    </div>
   );
 }

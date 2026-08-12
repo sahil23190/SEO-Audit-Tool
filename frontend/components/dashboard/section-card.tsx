@@ -1,16 +1,31 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Code2, FileText, Gauge, Search, Shield, Smartphone, Sparkles, Wrench, type LucideIcon,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SectionResult } from "@/lib/api";
+import { scoreVariant } from "@/lib/dashboard-utils";
 
-function scoreVariant(score: number): "success" | "warning" | "danger" {
-  if (score >= 85) return "success";
-  if (score >= 60) return "warning";
-  return "danger";
-}
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  technical: Wrench,
+  onpage: Search,
+  content: FileText,
+  schema: Code2,
+  security: Shield,
+  mobile: Smartphone,
+  performance: Gauge,
+  geo_aeo: Sparkles,
+};
+
+const ACCENT_BORDER: Record<"success" | "warning" | "danger", string> = {
+  success: "border-l-emerald-500",
+  warning: "border-l-amber-500",
+  danger: "border-l-red-500",
+};
 
 // The backend truncates long issue strings for readability (e.g. "23 pair(s)
 // of near-duplicate content: a~b (73%); ... (+22 more)") -- the "+N more"
@@ -126,7 +141,7 @@ function OrphanPagesDetail({ items }: { items: string[] }) {
   );
 }
 
-export function SectionCard({ label, data }: { label: string; data: SectionResult }) {
+export function SectionCard({ section, label, data }: { section: string; label: string; data: SectionResult }) {
   const [issuesExpanded, setIssuesExpanded] = useState(false);
   const issues = data.issues ?? [];
   const passed = data.passed ?? [];
@@ -137,11 +152,17 @@ export function SectionCard({ label, data }: { label: string; data: SectionResul
   const internalLinks = data.internal_links as { orphan_pages?: string[] } | undefined;
   const orphanPages = Array.isArray(internalLinks?.orphan_pages) ? internalLinks!.orphan_pages! : [];
 
+  const variant = scoreVariant(data.score);
+  const Icon = SECTION_ICONS[section];
+
   return (
-    <Card>
+    <Card className={`border-l-4 ${ACCENT_BORDER[variant]}`}>
       <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-base">{label}</CardTitle>
-        <Badge variant={scoreVariant(data.score)}>{Math.round(data.score)}/100</Badge>
+        <div className="flex items-center gap-2">
+          {Icon && <Icon className="h-4 w-4 text-foreground/50" />}
+          <CardTitle className="text-base">{label}</CardTitle>
+        </div>
+        <Badge variant={variant}>{Math.round(data.score)}/100</Badge>
       </CardHeader>
       <CardContent>
         {issues.length > 0 && (
