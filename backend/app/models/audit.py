@@ -26,9 +26,19 @@ class AuditOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
+    user_id: str | None = None
 
 
 class AuditStatusOut(BaseModel):
     id: str
     status: AuditStatus
     progress: int
+
+
+class AuditListItem(AuditOut):
+    score: float | None = None
+    grade: str | None = None
+
+
+class AuditListOut(BaseModel):
+    audits: list[AuditListItem]

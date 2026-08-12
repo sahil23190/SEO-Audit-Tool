@@ -1,3 +1,5 @@
+import { supabase } from "@/lib/supabaseClient";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 export type AuditStatus =
@@ -17,6 +19,12 @@ export interface Audit {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  user_id: string | null;
+}
+
+export interface AuditListItem extends Audit {
+  score: number | null;
+  grade: string | null;
 }
 
 export interface SeoScore {
@@ -86,6 +94,15 @@ export interface ReportOut {
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
+  // getSession() reads from the SDK's in-memory/localStorage cache and only
+  // round-trips to Supabase when a refresh is actually due, so this adds
+  // negligible latency to the existing anonymous flow. Audit-taking itself
+  // never required a session before and still doesn't -- this just attaches
+  // one when it exists.
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session?.access_token) {
+    headers.set("Authorization", `Bearer ${session.access_token}`);
+  }
   return fetch(`${API_BASE_URL}${path}`, { ...init, headers });
 }
 
@@ -122,6 +139,16 @@ export async function getAuditResults(auditId: string): Promise<AuditResultsOut>
     throw new Error(`Failed to fetch audit results: ${response.status}`);
   }
   return response.json();
+}
+
+/** Requires a signed-in session -- throws (401) if called while logged out. */
+export async function listMyAudits(): Promise<AuditListItem[]> {
+  const response = await apiFetch("/audits");
+  if (!response.ok) {
+    throw new Error(`Failed to fetch audits: ${response.status}`);
+  }
+  const { audits } = await response.json();
+  return audits;
 }
 
 /** Returns null while the report hasn't been generated yet (backend 409s). */

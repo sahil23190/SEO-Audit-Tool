@@ -21,6 +21,7 @@ def _isolate_secrets(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_PAGESPEED_API_KEY", "")
     monkeypatch.setenv("WEBHOOK_URL", "")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

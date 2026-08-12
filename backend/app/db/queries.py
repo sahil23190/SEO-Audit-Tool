@@ -8,9 +8,20 @@ from typing import Any
 from supabase import Client
 
 
-def create_audit(db: Client, *, url: str) -> dict[str, Any]:
-    result = db.table("audits").insert({"url": url}).execute()
+def create_audit(db: Client, *, url: str, user_id: str | None = None) -> dict[str, Any]:
+    result = db.table("audits").insert({"url": url, "user_id": user_id}).execute()
     return result.data[0]
+
+
+def list_audits_for_user(db: Client, *, user_id: str) -> list[dict[str, Any]]:
+    result = (
+        db.table("audits")
+        .select("*, seo_scores(overall_score, grade)")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return result.data
 
 
 def get_audit_row(db: Client, *, audit_id: str) -> dict[str, Any]:
