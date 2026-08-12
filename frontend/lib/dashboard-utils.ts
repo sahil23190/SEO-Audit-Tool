@@ -1,4 +1,25 @@
+import {
+  Code2, FileText, Gauge, LayoutDashboard, Lightbulb, Route, Search, Shield, Smartphone, Sparkles, Wrench,
+  type LucideIcon,
+} from "lucide-react";
+
 import type { SectionResult } from "@/lib/api";
+
+// Shared between SectionCard (report tiles) and the sidebar's "On This
+// Page" jump list, so a category means the same icon everywhere.
+export const SECTION_ICONS: Record<string, LucideIcon> = {
+  overview: LayoutDashboard,
+  technical: Wrench,
+  onpage: Search,
+  content: FileText,
+  schema: Code2,
+  security: Shield,
+  mobile: Smartphone,
+  performance: Gauge,
+  geo_aeo: Sparkles,
+  "ai-recommendations": Lightbulb,
+  roadmap: Route,
+};
 
 export const SECTION_LABELS: Record<string, string> = {
   technical: "Technical SEO",

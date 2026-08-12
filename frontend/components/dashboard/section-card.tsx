@@ -1,24 +1,9 @@
-import {
-  Code2, FileText, Gauge, Search, Shield, Smartphone, Sparkles, Wrench, type LucideIcon,
-} from "lucide-react";
-
 import { IssueCard } from "@/components/dashboard/issues/issue-card";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SectionResult } from "@/lib/api";
 import { extractIssues } from "@/lib/extract-issues";
-import { scoreVariant } from "@/lib/dashboard-utils";
-
-const SECTION_ICONS: Record<string, LucideIcon> = {
-  technical: Wrench,
-  onpage: Search,
-  content: FileText,
-  schema: Code2,
-  security: Shield,
-  mobile: Smartphone,
-  performance: Gauge,
-  geo_aeo: Sparkles,
-};
+import { SECTION_ICONS, scoreVariant } from "@/lib/dashboard-utils";
 
 const ACCENT_BORDER: Record<"success" | "warning" | "danger", string> = {
   success: "border-l-emerald-500",
