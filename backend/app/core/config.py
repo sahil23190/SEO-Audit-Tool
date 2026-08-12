@@ -13,10 +13,6 @@ class Settings(BaseSettings):
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""
-    # HS256 secret used to verify Supabase-issued access tokens locally
-    # (Dashboard -> Settings -> API -> JWT Settings) -- avoids a remote
-    # auth.get_user() round-trip on every request.
-    supabase_jwt_secret: str = ""
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

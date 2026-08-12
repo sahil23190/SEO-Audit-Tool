@@ -5,16 +5,13 @@ _RecordingClient) and a monkeypatched create_pool so no real
 Redis/Supabase is needed.
 """
 
-import time
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
-from jose import jwt
 
 from app.api.deps import get_db
 from app.main import app
 
-_SECRET = "test-secret"  # matches conftest.py's _isolate_secrets fixture
 _USER_ID = "22222222-2222-2222-2222-222222222222"
 
 _AUDIT_ROW = {
@@ -27,14 +24,6 @@ _AUDIT_ROW = {
     "updated_at": "2026-01-01T00:00:00+00:00",
     "completed_at": None,
 }
-
-
-def _make_token(*, exp_delta: int = 3600) -> str:
-    return jwt.encode(
-        {"sub": _USER_ID, "aud": "authenticated", "exp": int(time.time()) + exp_delta},
-        _SECRET,
-        algorithm="HS256",
-    )
 
 
 class _FakeInsertQuery:
@@ -110,13 +99,13 @@ def test_post_audit_without_token_creates_anonymous_audit(monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_post_audit_with_valid_token_attaches_user_id(monkeypatch):
+def test_post_audit_with_valid_token_attaches_user_id(monkeypatch, make_token):
     _override_redis(monkeypatch)
     fake_db = _FakeClient()
     app.dependency_overrides[get_db] = lambda: fake_db
     try:
         client = TestClient(app)
-        token = _make_token()
+        token = make_token(sub=_USER_ID)
         response = client.post(
             "/audit", json={"url": "https://example.com"}, headers={"Authorization": f"Bearer {token}"},
         )
@@ -156,13 +145,13 @@ def test_get_audits_without_token_returns_401():
         app.dependency_overrides.clear()
 
 
-def test_get_audits_with_valid_token_returns_scoped_rows():
+def test_get_audits_with_valid_token_returns_scoped_rows(make_token):
     row = {**_AUDIT_ROW, "user_id": _USER_ID, "seo_scores": {"overall_score": 87.5, "grade": "B"}}
     fake_db = _FakeClient(list_rows=[row])
     app.dependency_overrides[get_db] = lambda: fake_db
     try:
         client = TestClient(app)
-        token = _make_token()
+        token = make_token(sub=_USER_ID)
         response = client.get("/audits", headers={"Authorization": f"Bearer {token}"})
         assert response.status_code == 200
         body = response.json()
