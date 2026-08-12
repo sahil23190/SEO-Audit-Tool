@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 import { CategoryScoreCard } from "@/components/dashboard/category-score-card";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { IssuesPanel } from "@/components/dashboard/issues/issues-panel";
 import { RecommendationsPanel } from "@/components/dashboard/recommendations-panel";
 import { RoadmapPanel } from "@/components/dashboard/roadmap-panel";
 import { SectionCard } from "@/components/dashboard/section-card";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/api";
 import { useDashboardNav } from "@/lib/dashboard-nav-context";
 import { SECTION_LABELS, buildSectionNavItems, computeDashboardStats } from "@/lib/dashboard-utils";
+import { extractIssues } from "@/lib/extract-issues";
 
 const POLL_INTERVAL_MS = 2000;
 const IN_PROGRESS_STATUSES: AuditStatus[] = ["pending", "crawling", "analyzing", "generating_report"];
@@ -132,6 +134,9 @@ function DashboardContent() {
   const aiEntry = results.sections.find((s) => s.section === "ai_recommendations");
   const ai = (aiEntry?.data as AiRecommendations | undefined) ?? null;
   const stats = computeDashboardStats(sectionEntries);
+  const criticalIssues = sectionEntries
+    .flatMap(({ section, data }) => extractIssues(section, data))
+    .filter((issue) => issue.severity === "critical");
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -141,20 +146,18 @@ function DashboardContent() {
         score={results.score}
         totalIssues={stats.totalIssues}
         totalPassed={stats.totalPassed}
-        criticalCount={stats.criticalIssues.length}
+        criticalCount={criticalIssues.length}
       />
 
       <CategoryScoreCard score={results.score} />
 
-      {stats.criticalIssues.length > 0 && (
+      {criticalIssues.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base text-red-400">Critical Issues</CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="list-inside list-disc space-y-1 text-sm">
-              {stats.criticalIssues.map((issue, i) => <li key={i}>{issue}</li>)}
-            </ul>
+            <IssuesPanel issues={criticalIssues} />
           </CardContent>
         </Card>
       )}

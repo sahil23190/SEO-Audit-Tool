@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Audit, AuditResultsOut, SectionResult } from "@/lib/api";
 import { computeDashboardStats, scoreVariant } from "@/lib/dashboard-utils";
+import { extractIssues } from "@/lib/extract-issues";
 
 export function StepReveal({
   audit, results, onViewDashboard,
@@ -24,6 +25,9 @@ export function StepReveal({
     data: SectionResult;
   }[];
   const stats = computeDashboardStats(sectionEntries);
+  const criticalCount = sectionEntries
+    .flatMap(({ section, data }) => extractIssues(section, data))
+    .filter((issue) => issue.severity === "critical").length;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setAnimatedPercent(score.overall_score));
@@ -48,7 +52,7 @@ export function StepReveal({
               <span className="text-[11px] text-foreground/50">Issues found</span>
             </div>
             <div>
-              <b className="block text-xl font-bold text-red-400">{stats.criticalIssues.length}</b>
+              <b className="block text-xl font-bold text-red-400">{criticalCount}</b>
               <span className="text-[11px] text-foreground/50">Critical</span>
             </div>
             <div>

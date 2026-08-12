@@ -1,10 +1,11 @@
 export function ProgressRing({
-  percent, size = 172, strokeWidth = 9, glow = true, children,
+  percent, size = 172, strokeWidth = 9, glow = true, color = "hsl(var(--primary))", children,
 }: {
   percent: number;
   size?: number;
   strokeWidth?: number;
   glow?: boolean;
+  color?: string;
   children?: React.ReactNode;
 }) {
   const radius = (size - strokeWidth) / 2;
@@ -18,7 +19,7 @@ export function ProgressRing({
       {glow && (
         <div
           className="animate-ring-glow absolute rounded-full"
-          style={{ inset: strokeWidth + 5, background: "radial-gradient(circle, hsl(var(--primary) / 0.2), transparent 70%)" }}
+          style={{ inset: strokeWidth + 5, background: `radial-gradient(circle, color-mix(in srgb, ${color} 20%, transparent), transparent 70%)` }}
         />
       )}
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
@@ -28,7 +29,7 @@ export function ProgressRing({
           cy={center}
           r={radius}
           fill="none"
-          stroke="hsl(var(--primary))"
+          stroke={color}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
