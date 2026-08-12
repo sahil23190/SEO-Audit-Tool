@@ -30,7 +30,7 @@ class _RecordingQuery:
 
     def execute(self):
         if self.table_name == "audits" and self.op == "select":
-            return SimpleNamespace(data={"url": self.client.url})
+            return SimpleNamespace(data={"url": self.client.url, "requested_categories": self.client.categories})
         return SimpleNamespace(data=None)
 
 
@@ -74,8 +74,9 @@ class _RecordingStorage:
 
 
 class _RecordingClient:
-    def __init__(self, url: str):
+    def __init__(self, url: str, categories: list[str] | None = None):
         self.url = url
+        self.categories = categories
         self.status_updates: list[dict] = []
         self.upserts: dict[str, list[dict]] = {}
         self.uploads: list[dict] = []
@@ -122,3 +123,32 @@ def test_run_audit_job_pipeline(monkeypatch, fixture_site_url):
     report = client.upserts["reports"][0]
     assert report["storage_path"] == upload["path"]
     assert report["file_size_bytes"] == upload["size"]
+
+
+def test_run_audit_job_pipeline_partial_categories(monkeypatch, fixture_site_url):
+    # Only 3 of the 8 categories requested (technical/onpage are weighted,
+    # mobile isn't) -- proves the worker only runs/persists what was asked
+    # for, and that overall_score is a real renormalized weighted average
+    # of just the selected weighted categories, not distorted by the 5
+    # that were skipped.
+    client = _RecordingClient(fixture_site_url, categories=["technical", "onpage", "mobile"])
+    monkeypatch.setattr(tasks, "get_supabase_admin", lambda: client)
+
+    asyncio.run(tasks.run_audit_job({}, "test-audit-id"))
+
+    result_sections = {u["section"] for u in client.upserts["audit_results"]}
+    assert result_sections == {"technical", "onpage", "mobile", "ai_recommendations"}
+
+    score = client.upserts["seo_scores"][0]
+    assert score["performance_score"] is None
+    assert score["content_score"] is None
+    assert score["geo_aeo_score"] is None
+    assert score["security_score"] is None
+    assert score["schema_score"] is None
+    assert score["technical_score"] is not None
+    assert score["onpage_score"] is not None
+
+    # technical (.20) and onpage (.20) are the only weighted categories
+    # present -- renormalized, each should carry exactly half the weight.
+    expected = round(score["technical_score"] * 0.5 + score["onpage_score"] * 0.5, 2)
+    assert score["overall_score"] == expected

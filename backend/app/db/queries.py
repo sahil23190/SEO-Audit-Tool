@@ -8,8 +8,13 @@ from typing import Any
 from supabase import Client
 
 
-def create_audit(db: Client, *, url: str, user_id: str | None = None) -> dict[str, Any]:
-    result = db.table("audits").insert({"url": url, "user_id": user_id}).execute()
+def create_audit(
+    db: Client, *, url: str, user_id: str | None = None, categories: list[str] | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"url": url, "user_id": user_id}
+    if categories is not None:
+        payload["requested_categories"] = categories
+    result = db.table("audits").insert(payload).execute()
     return result.data[0]
 
 
@@ -25,7 +30,7 @@ def list_audits_for_user(db: Client, *, user_id: str) -> list[dict[str, Any]]:
 
 
 def get_audit_row(db: Client, *, audit_id: str) -> dict[str, Any]:
-    result = db.table("audits").select("url").eq("id", audit_id).single().execute()
+    result = db.table("audits").select("url, requested_categories").eq("id", audit_id).single().execute()
     return result.data
 
 

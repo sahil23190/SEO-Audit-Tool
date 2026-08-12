@@ -1,0 +1,37 @@
+import { Check } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+
+export function WizardRail({ labels, activeIndex }: { labels: string[]; activeIndex: number }) {
+  return (
+    <div className="flex items-center justify-center gap-0 pb-2 pt-2">
+      {labels.map((label, i) => (
+        <div key={label} className="flex items-center">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={cn(
+                "flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition-all",
+                i < activeIndex && "border-emerald-500 bg-emerald-500/15 text-emerald-400",
+                i === activeIndex && "border-primary bg-primary text-primary-foreground shadow-[0_0_0_4px_hsl(var(--primary)/0.15)]",
+                i > activeIndex && "border-border bg-card text-foreground/40",
+              )}
+            >
+              {i < activeIndex ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </div>
+            <span
+              className={cn(
+                "text-xs font-semibold transition-colors",
+                i === activeIndex ? "text-foreground" : "text-foreground/40",
+              )}
+            >
+              {label}
+            </span>
+          </div>
+          {i < labels.length - 1 && (
+            <div className={cn("mx-2.5 h-px w-10 transition-colors", i < activeIndex ? "bg-emerald-500" : "bg-border")} />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

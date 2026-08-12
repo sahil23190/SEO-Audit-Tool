@@ -49,9 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function signInWithGoogle(): Promise<AuthResult> {
+    // Returns to whichever page the user clicked "Continue with Google"
+    // from -- the login page, or the onboarding wizard's sign-up step --
+    // so it can pick the session back up via onAuthStateChange rather than
+    // always bouncing to /login.
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/login` },
+      options: { redirectTo: window.location.href },
     });
     return { error: error?.message ?? null };
   }

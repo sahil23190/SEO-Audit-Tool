@@ -7,13 +7,15 @@ from pydantic import BaseModel
 class SeoScoreOut(BaseModel):
     overall_score: float
     grade: str
-    technical_score: float
-    onpage_score: float
-    performance_score: float
-    content_score: float
-    geo_aeo_score: float
-    security_score: float
-    schema_score: float
+    # None for a category that wasn't part of this audit's requested
+    # scope (see the "Choose scope" picker) -- not the same as scoring 0.
+    technical_score: float | None
+    onpage_score: float | None
+    performance_score: float | None
+    content_score: float | None
+    geo_aeo_score: float | None
+    security_score: float | None
+    schema_score: float | None
 
 
 class AuditResultSection(BaseModel):

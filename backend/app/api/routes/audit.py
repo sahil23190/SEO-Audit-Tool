@@ -5,7 +5,7 @@ from supabase import Client
 from app.api.deps import get_db
 from app.core.config import get_settings
 from app.core.redis_settings import get_redis_settings
-from app.core.security import get_current_user_id_optional
+from app.core.security import get_current_user_id_required
 from app.core.url_safety import UnsafeUrlError, assert_public_http_url
 from app.db.queries import create_audit, get_audit, get_audit_results, get_report, get_seo_score, log_usage
 from app.models.audit import AuditCreate, AuditOut, AuditStatusOut
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 async def start_audit(
     payload: AuditCreate,
     db: Client = Depends(get_db),
-    user_id: str | None = Depends(get_current_user_id_optional),
+    user_id: str = Depends(get_current_user_id_required),
 ) -> AuditOut:
     url = str(payload.url)
     try:
@@ -26,9 +26,7 @@ async def start_audit(
     except UnsafeUrlError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    # user_id is None for a logged-out visitor -- audit-taking stays fully
-    # anonymous, this only attaches ownership when a valid session exists.
-    audit = create_audit(db, url=url, user_id=user_id)
+    audit = create_audit(db, url=url, user_id=user_id, categories=payload.categories)
     log_usage(db, audit_id=audit["id"], action="audit.started", metadata={"url": url})
 
     settings = get_settings()

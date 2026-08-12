@@ -29,7 +29,10 @@ _AUDIT_ROW = {
 class _FakeInsertQuery:
     def __init__(self, recorder: list[dict], payload: dict, return_row: dict):
         recorder.append(payload)
-        self._row = {**return_row, **{k: v for k, v in payload.items() if k in return_row or k == "user_id"}}
+        self._row = {
+            **return_row,
+            **{k: v for k, v in payload.items() if k in return_row or k in ("user_id", "requested_categories")},
+        }
 
     def execute(self):
         return SimpleNamespace(data=[self._row])
@@ -85,16 +88,34 @@ def _override_redis(monkeypatch):
     monkeypatch.setattr("app.api.routes.audit.create_pool", _fake_create_pool)
 
 
-def test_post_audit_without_token_creates_anonymous_audit(monkeypatch):
+def test_post_audit_without_token_returns_401(monkeypatch):
+    # Audit-taking used to be fully anonymous; that changed when sign-up
+    # became a mandatory step in the onboarding wizard -- this is the
+    # regression test for that reversal, mirroring the old fail-open test
+    # it replaces.
     _override_redis(monkeypatch)
     fake_db = _FakeClient()
     app.dependency_overrides[get_db] = lambda: fake_db
     try:
         client = TestClient(app)
         response = client.post("/audit", json={"url": "https://example.com"})
-        assert response.status_code == 201
-        assert response.json()["user_id"] is None
-        assert fake_db.inserts["audits"][0]["user_id"] is None
+        assert response.status_code == 401
+        assert "audits" not in fake_db.inserts
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_post_audit_with_garbled_token_returns_401(monkeypatch):
+    _override_redis(monkeypatch)
+    fake_db = _FakeClient()
+    app.dependency_overrides[get_db] = lambda: fake_db
+    try:
+        client = TestClient(app)
+        response = client.post(
+            "/audit", json={"url": "https://example.com"}, headers={"Authorization": "Bearer garbled-nonsense"},
+        )
+        assert response.status_code == 401
+        assert "audits" not in fake_db.inserts
     finally:
         app.dependency_overrides.clear()
 
@@ -116,20 +137,57 @@ def test_post_audit_with_valid_token_attaches_user_id(monkeypatch, make_token):
         app.dependency_overrides.clear()
 
 
-def test_post_audit_with_garbled_token_still_succeeds_anonymously(monkeypatch):
-    # The regression case: a stale/garbled token must never block audit
-    # creation -- fail open, not 401.
+def test_post_audit_with_categories_persists_selection(monkeypatch, make_token):
     _override_redis(monkeypatch)
     fake_db = _FakeClient()
     app.dependency_overrides[get_db] = lambda: fake_db
     try:
         client = TestClient(app)
+        token = make_token(sub=_USER_ID)
         response = client.post(
-            "/audit", json={"url": "https://example.com"}, headers={"Authorization": "Bearer garbled-nonsense"},
+            "/audit",
+            json={"url": "https://example.com", "categories": ["technical", "onpage", "security"]},
+            headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 201
-        assert response.json()["user_id"] is None
-        assert fake_db.inserts["audits"][0]["user_id"] is None
+        assert response.json()["requested_categories"] == ["technical", "onpage", "security"]
+        assert fake_db.inserts["audits"][0]["requested_categories"] == ["technical", "onpage", "security"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_post_audit_rejects_categories_with_no_weighted_selection(monkeypatch, make_token):
+    # mobile is audited but never scored -- selecting only mobile leaves
+    # nothing for overall_score to be computed from.
+    _override_redis(monkeypatch)
+    fake_db = _FakeClient()
+    app.dependency_overrides[get_db] = lambda: fake_db
+    try:
+        client = TestClient(app)
+        token = make_token(sub=_USER_ID)
+        response = client.post(
+            "/audit", json={"url": "https://example.com", "categories": ["mobile"]},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 422
+        assert "audits" not in fake_db.inserts
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_post_audit_rejects_unknown_category(monkeypatch, make_token):
+    _override_redis(monkeypatch)
+    fake_db = _FakeClient()
+    app.dependency_overrides[get_db] = lambda: fake_db
+    try:
+        client = TestClient(app)
+        token = make_token(sub=_USER_ID)
+        response = client.post(
+            "/audit", json={"url": "https://example.com", "categories": ["not-a-real-category"]},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 422
+        assert "audits" not in fake_db.inserts
     finally:
         app.dependency_overrides.clear()
 

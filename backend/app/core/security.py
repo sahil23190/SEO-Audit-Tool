@@ -1,17 +1,9 @@
-"""Optional and required auth dependencies for FastAPI routes. Verifies
-Supabase-issued access tokens locally against the project's JWKS (JSON Web
-Key Set) rather than a remote auth.get_user() call per request. This
-project's Supabase Auth uses asymmetric signing keys (ES256) -- there is no
-shared secret to verify against, so verification means fetching the
-project's public keys from its well-known JWKS endpoint and matching by the
-token's `kid`.
-
-Two dependencies, not one, because they have genuinely different failure
-behavior: `get_current_user_id_optional` must never block a request just
-because a token is missing/stale (audit-taking stays fully anonymous --
-see the "Bring Back Accounts" plan), while `get_current_user_id_required`
-is for routes that are meaningless without an owner (the audit-history
-list).
+"""Required auth dependency for FastAPI routes. Verifies Supabase-issued
+access tokens locally against the project's JWKS (JSON Web Key Set) rather
+than a remote auth.get_user() call per request. This project's Supabase
+Auth uses asymmetric signing keys (ES256) -- there is no shared secret to
+verify against, so verification means fetching the project's public keys
+from its well-known JWKS endpoint and matching by the token's `kid`.
 """
 
 import time
@@ -62,11 +54,6 @@ def _decode(authorization: str | None) -> dict | None:
         return jwt.decode(token, matching_key, algorithms=[alg], audience=_AUDIENCE)
     except (JWTError, httpx.HTTPError, KeyError, ValueError):
         return None
-
-
-def get_current_user_id_optional(authorization: str | None = Header(default=None)) -> str | None:
-    claims = _decode(authorization)
-    return claims.get("sub") if claims else None
 
 
 def get_current_user_id_required(authorization: str | None = Header(default=None)) -> str:

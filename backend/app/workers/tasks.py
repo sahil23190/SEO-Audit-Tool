@@ -1,9 +1,11 @@
 """Arq task definitions. `run_audit_job` is the single entry point enqueued
-by `POST /audit`; it owns the full pipeline for one audit: crawl -> run the
-7 analysis modules + PageSpeed -> weighted score -> AI recommendations ->
-PDF report -> persist. Transient crawl failures are retried with backoff
-(see `_MAX_CRAWL_TRIES`, which must match `WorkerSettings.max_tries`); a
-webhook fires on both terminal outcomes if `WEBHOOK_URL` is configured.
+by `POST /audit`; it owns the full pipeline for one audit: crawl -> run
+whichever of the 8 analysis modules were requested (the "Choose scope"
+picker; all 8 by default) -> renormalized weighted score -> AI
+recommendations -> PDF report -> persist. Transient crawl failures are
+retried with backoff (see `_MAX_CRAWL_TRIES`, which must match
+`WorkerSettings.max_tries`); a webhook fires on both terminal outcomes if
+`WEBHOOK_URL` is configured.
 """
 
 import asyncio
@@ -35,6 +37,7 @@ async def run_audit_job(ctx: dict[str, Any], audit_id: str) -> None:
     settings = get_settings()
     audit = get_audit_row(db, audit_id=audit_id)
     url = audit["url"]
+    requested_categories = set(audit.get("requested_categories") or scoring.WEIGHTS.keys() | {"mobile"})
     job_try = ctx.get("job_try", 1)
 
     update_audit_status(db, audit_id=audit_id, status="crawling", progress=10)
@@ -106,42 +109,32 @@ async def run_audit_job(ctx: dict[str, Any], audit_id: str) -> None:
         # in the same gather() rather than being awaited afterward -- that
         # used to add its full latency on top of everything else instead of
         # overlapping with it.
-        technical, onpage, content, schema, security, mobile, perf, geo_aeo = await asyncio.gather(
-            technical_seo.audit_technical(crawl, pages_html),
-            asyncio.to_thread(onpage_seo.audit_onpage, crawl, pages_html),
-            asyncio.to_thread(content_seo.audit_content, crawl, pages_html),
-            asyncio.to_thread(schema_audit.audit_schema, crawl, pages_html),
-            security_audit.audit_security(crawl),
-            mobile_audit.audit_mobile(crawl, pages_html),
-            performance.fetch_pagespeed(url, api_key=settings.google_pagespeed_api_key),
-            asyncio.to_thread(geo_aeo_audit.audit_geo_aeo, crawl, pages_html),
-        )
+        #
+        # Only categories in requested_categories (the "Choose scope" pick,
+        # see AuditCreate.categories) actually run -- factories rather than
+        # already-created coroutines so a deselected category's coroutine is
+        # never constructed (avoids a stray "coroutine was never awaited").
+        category_factories: dict[str, Any] = {
+            "technical": lambda: technical_seo.audit_technical(crawl, pages_html),
+            "onpage": lambda: asyncio.to_thread(onpage_seo.audit_onpage, crawl, pages_html),
+            "content": lambda: asyncio.to_thread(content_seo.audit_content, crawl, pages_html),
+            "schema": lambda: asyncio.to_thread(schema_audit.audit_schema, crawl, pages_html),
+            "security": lambda: security_audit.audit_security(crawl),
+            "mobile": lambda: mobile_audit.audit_mobile(crawl, pages_html),
+            "performance": lambda: performance.fetch_pagespeed(url, api_key=settings.google_pagespeed_api_key),
+            "geo_aeo": lambda: asyncio.to_thread(geo_aeo_audit.audit_geo_aeo, crawl, pages_html),
+        }
+        selected = [key for key in category_factories if key in requested_categories]
+        results = await asyncio.gather(*(category_factories[key]() for key in selected))
+        sections = dict(zip(selected, results))
 
         update_audit_status(db, audit_id=audit_id, status="analyzing", progress=70)
 
-        sections = {
-            "technical": technical,
-            "onpage": onpage,
-            "content": content,
-            "schema": schema,
-            "security": security,
-            "mobile": mobile,
-            "performance": perf,
-            "geo_aeo": geo_aeo,
-        }
         for section, data in sections.items():
             upsert_audit_result(db, audit_id=audit_id, section=section, data=data)
 
         score = scoring.compute_seo_score(
-            scoring.SectionScores(
-                technical=technical["score"],
-                onpage=onpage["score"],
-                performance=perf["score"],
-                content=content["score"],
-                security=security["score"],
-                schema=schema["score"],
-                geo_aeo=geo_aeo["score"],
-            )
+            {key: data["score"] for key, data in sections.items() if key in scoring.WEIGHTS}
         )
         upsert_seo_score(db, audit_id=audit_id, score=score)
 

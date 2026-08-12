@@ -20,6 +20,7 @@ export interface Audit {
   updated_at: string;
   completed_at: string | null;
   user_id: string | null;
+  requested_categories: string[];
 }
 
 export interface AuditListItem extends Audit {
@@ -27,16 +28,18 @@ export interface AuditListItem extends Audit {
   grade: string | null;
 }
 
+// A category not in this audit's requested scope (see the "Choose scope"
+// picker) comes back null -- not the same as scoring 0.
 export interface SeoScore {
   overall_score: number;
   grade: string;
-  technical_score: number;
-  onpage_score: number;
-  performance_score: number;
-  content_score: number;
-  geo_aeo_score: number;
-  security_score: number;
-  schema_score: number;
+  technical_score: number | null;
+  onpage_score: number | null;
+  performance_score: number | null;
+  content_score: number | null;
+  geo_aeo_score: number | null;
+  security_score: number | null;
+  schema_score: number | null;
 }
 
 // Every audit_* module in the backend (app/services/*.py) returns this
@@ -106,10 +109,10 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return fetch(`${API_BASE_URL}${path}`, { ...init, headers });
 }
 
-export async function startAudit(url: string): Promise<Audit> {
+export async function startAudit(url: string, categories: SectionKey[]): Promise<Audit> {
   const response = await apiFetch("/audit", {
     method: "POST",
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, categories }),
   });
   if (!response.ok) {
     throw new Error(`Failed to start audit: ${response.status}`);

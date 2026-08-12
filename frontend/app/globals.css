@@ -24,3 +24,27 @@ body {
 html {
   scroll-behavior: smooth;
 }
+
+@keyframes ring-glow {
+  0%, 100% { opacity: 0.5; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1); }
+}
+.animate-ring-glow {
+  animation: ring-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes blink-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.animate-blink-dot {
+  animation: blink-dot 1s ease-in-out infinite;
+}
+
+@keyframes wizard-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-wizard-rise {
+  animation: wizard-rise 0.45s ease;
+}

@@ -124,15 +124,15 @@ def test_geo_aeo_audit_detects_expected_gaps(audit_results):
 
 def test_scoring_engine_combines_section_scores(audit_results):
     result = scoring.compute_seo_score(
-        scoring.SectionScores(
-            technical=audit_results["technical"]["score"],
-            onpage=audit_results["onpage"]["score"],
-            performance=50.0,
-            content=audit_results["content"]["score"],
-            security=audit_results["security"]["score"],
-            schema=audit_results["schema"]["score"],
-            geo_aeo=audit_results["geo_aeo"]["score"],
-        )
+        {
+            "technical": audit_results["technical"]["score"],
+            "onpage": audit_results["onpage"]["score"],
+            "performance": 50.0,
+            "content": audit_results["content"]["score"],
+            "security": audit_results["security"]["score"],
+            "schema": audit_results["schema"]["score"],
+            "geo_aeo": audit_results["geo_aeo"]["score"],
+        }
     )
     assert 0 <= result["overall_score"] <= 100
     assert result["grade"] in {"A+", "A", "B", "C", "D"}
