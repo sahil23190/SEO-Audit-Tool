@@ -22,13 +22,44 @@ const ALL_CATEGORIES: SectionKey[] = [
 const POLL_INTERVAL_MS = 2000;
 
 type Step = "signup" | "add-site" | "choose-scope" | "processing" | "reveal";
+type PreLaunchStep = "signup" | "add-site" | "choose-scope";
+const PRE_LAUNCH_STEPS: PreLaunchStep[] = ["signup", "add-site", "choose-scope"];
+
+// Persists progress through everything before an audit actually starts
+// (entered URL, chosen categories, current step) so a sign-out, an
+// accidental refresh, or a redirect back to "/" from a gated page doesn't
+// silently wipe out what the user already filled in -- restored on mount
+// in place of re-deriving the first step from auth state. Cleared once the
+// audit is actually running, since "processing"/"reveal" are keyed off a
+// real audit id (recoverable via /dashboard?audit=...), not this draft.
+const WIZARD_DRAFT_KEY = "sanddex-audit-wizard-draft";
+
+interface WizardDraft {
+  step: PreLaunchStep;
+  includesSignup: boolean;
+  url: string;
+  categories: SectionKey[];
+}
+
+function loadWizardDraft(): WizardDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(WIZARD_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WizardDraft;
+    return PRE_LAUNCH_STEPS.includes(parsed.step) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuditWizard() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
   // null until we know whether to start at "signup" or "add-site" -- decided
-  // once, at mount, and never re-derived, so finishing sign-up mid-wizard
+  // once, at mount (from a saved draft if one exists, else auth state), and
+  // never re-derived, so finishing sign-up (or signing out) mid-wizard
   // doesn't jump the rail out from under the user.
   const [step, setStep] = useState<Step | null>(null);
   const [includesSignup, setIncludesSignup] = useState(false);
@@ -43,9 +74,29 @@ export function AuditWizard() {
 
   useEffect(() => {
     if (authLoading || step !== null) return;
+    const draft = loadWizardDraft();
+    if (draft) {
+      setIncludesSignup(draft.includesSignup);
+      setStep(draft.step);
+      setUrl(draft.url);
+      setCategories(draft.categories);
+      return;
+    }
     setIncludesSignup(!user);
     setStep(user ? "add-site" : "signup");
   }, [authLoading, user, step]);
+
+  // Keep the draft in sync while still pre-launch; drop it once the audit
+  // actually starts so a later visit doesn't try to "resume" a finished run.
+  useEffect(() => {
+    if (typeof window === "undefined" || step === null) return;
+    if (PRE_LAUNCH_STEPS.includes(step as PreLaunchStep)) {
+      const draft: WizardDraft = { step: step as PreLaunchStep, includesSignup, url, categories };
+      sessionStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(draft));
+    } else {
+      sessionStorage.removeItem(WIZARD_DRAFT_KEY);
+    }
+  }, [step, includesSignup, url, categories]);
 
   // Real-progress polling, identical pattern to the dashboard's own poll.
   useEffect(() => {
