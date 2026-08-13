@@ -17,36 +17,44 @@ const TOP_LEVEL_ITEMS = [
 
 function TopLevelNav({ orientation }: { orientation: "vertical" | "horizontal" }) {
   const pathname = usePathname();
+  const vertical = orientation === "vertical";
 
   return (
-    <nav className={cn("flex gap-1.5", orientation === "vertical" ? "flex-col" : "flex-row")}>
-      {TOP_LEVEL_ITEMS.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href;
-        return (
-          <Link
-            key={href}
-            href={href}
-            className={cn(
-              "group relative flex shrink-0 items-center gap-2.5 overflow-hidden rounded-xl px-2.5 py-2 text-sm font-medium transition-all",
-              active
-                ? "bg-gradient-to-r from-primary/20 via-primary/10 to-transparent text-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.3)]"
-                : "text-foreground/60 hover:bg-white/[0.06] hover:text-foreground",
-            )}
-          >
-            {active && <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)/0.8)]" />}
-            <span
+    <div className={cn(vertical && "rounded-2xl border border-white/5 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-1.5")}>
+      {vertical && (
+        <p className="mb-1.5 px-2 pt-0.5 text-[11px] font-semibold uppercase tracking-widest text-foreground/35">Menu</p>
+      )}
+      <nav className={cn("flex gap-1.5", vertical ? "flex-col" : "flex-row")}>
+        {TOP_LEVEL_ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
               className={cn(
-                "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-                active ? "bg-primary text-primary-foreground" : "bg-white/[0.06] text-foreground/60 group-hover:text-foreground",
+                "group relative flex shrink-0 items-center gap-2.5 overflow-hidden rounded-xl px-2.5 py-2 text-sm font-medium transition-all duration-200",
+                active
+                  ? "bg-gradient-to-r from-primary/25 via-primary/10 to-transparent text-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)]"
+                  : "text-foreground/60 hover:translate-x-0.5 hover:bg-white/[0.07] hover:text-foreground",
               )}
             >
-              <Icon className="h-3.5 w-3.5" />
-            </span>
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
+              {active && <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary shadow-[0_0_10px_hsl(var(--primary)/0.9)]" />}
+              <span
+                className={cn(
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all duration-200",
+                  active
+                    ? "bg-primary text-primary-foreground shadow-[0_0_14px_hsl(var(--primary)/0.55)]"
+                    : "bg-white/[0.06] text-foreground/60 group-hover:scale-105 group-hover:text-foreground",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 
@@ -60,8 +68,8 @@ function OnThisPageNav() {
   const activeIndex = sections.findIndex((s) => s.id === activeId);
 
   return (
-    <div className="animate-wizard-rise mt-7">
-      <p className="mb-3 px-2.5 text-[11px] font-semibold uppercase tracking-widest text-foreground/35">On This Page</p>
+    <div className="animate-wizard-rise mt-4 rounded-2xl border border-white/5 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-1.5">
+      <p className="mb-1.5 px-2 pt-0.5 text-[11px] font-semibold uppercase tracking-widest text-foreground/35">On This Page</p>
       <nav className="relative flex flex-col">
         <span className="absolute bottom-3 left-[19px] top-3 w-px bg-gradient-to-b from-primary/40 via-border to-transparent" />
         {sections.map(({ id, label }, i) => {
@@ -75,14 +83,14 @@ function OnThisPageNav() {
               key={id}
               href={`#${id}`}
               className={cn(
-                "group relative z-10 flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-sm transition-colors",
-                isActive ? "text-foreground" : "text-foreground/55 hover:text-foreground",
+                "group relative z-10 flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-sm transition-all duration-200",
+                isActive ? "text-foreground" : "text-foreground/55 hover:translate-x-0.5 hover:text-foreground",
               )}
             >
               <span
                 className={cn(
-                  "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border transition-all",
-                  isActive && "border-primary bg-primary/15 shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]",
+                  "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border transition-all duration-200",
+                  isActive && "border-primary bg-primary/15 shadow-[0_0_0_4px_hsl(var(--primary)/0.12),0_0_10px_hsl(var(--primary)/0.4)]",
                   isVisited && !isActive && "border-primary/50 bg-primary/10",
                   !isActive && !isVisited && "border-border bg-card group-hover:border-foreground/30",
                 )}
@@ -103,9 +111,15 @@ function OnThisPageNav() {
 export function Sidebar() {
   return (
     <>
-      <aside className="sticky top-[72px] hidden h-fit w-64 shrink-0 flex-col self-start rounded-2xl border border-white/5 bg-white/[0.015] p-3 lg:flex">
-        <TopLevelNav orientation="vertical" />
-        <OnThisPageNav />
+      <aside className="sticky top-[72px] hidden h-fit w-64 shrink-0 flex-col self-start overflow-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] lg:flex">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-16 left-1/2 h-32 w-56 -translate-x-1/2 rounded-full bg-primary/20 blur-3xl"
+        />
+        <div className="relative flex flex-col">
+          <TopLevelNav orientation="vertical" />
+          <OnThisPageNav />
+        </div>
       </aside>
       <div className="-mx-4 mb-4 overflow-x-auto border-b border-white/10 px-4 pb-3 lg:hidden">
         <TopLevelNav orientation="horizontal" />
