@@ -5,6 +5,8 @@ import {
   Search, Shield, Smartphone, Sparkles, Wrench,
 } from "lucide-react";
 
+import { ParticleNetworkBackground } from "@/components/landing/particle-network-background";
+
 export const metadata: Metadata = {
   title: "Sanddex — Free SEO Site Audit & Keyword Research",
   description:
@@ -31,12 +33,13 @@ const STEPS = [
 export default function HomePage() {
   return (
     <main className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/20 blur-3xl" />
-        <div className="animate-float-slower absolute right-1/4 top-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-      </div>
+      <section className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:py-28">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
+          <div className="animate-float-slower absolute right-1/4 top-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
+          <ParticleNetworkBackground />
+        </div>
 
-      <section className="mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:py-28">
         <span className="animate-wizard-rise mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-foreground/60">
           <BadgeCheck className="h-3.5 w-3.5 text-primary" /> Free full site audit, no card required
         </span>
