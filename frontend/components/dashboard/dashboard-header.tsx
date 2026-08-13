@@ -17,7 +17,7 @@ function hostnameOf(url: string): string {
 
 export function DashboardHeader({ audit, pdf }: { audit: Audit; pdf: ReportOut | null }) {
   const { user } = useAuth();
-  const crumbHref = user ? "/audits" : "/";
+  const crumbHref = user ? "/audits" : "/start";
   const crumbLabel = user ? "My Audits" : "New Audit";
 
   return (
@@ -48,7 +48,7 @@ export function DashboardHeader({ audit, pdf }: { audit: Audit; pdf: ReportOut |
         </div>
 
         <div className="flex items-center gap-2">
-          <Link href="/">
+          <Link href="/start">
             <Button variant="outline" size="sm">New Audit</Button>
           </Link>
           {pdf ? (

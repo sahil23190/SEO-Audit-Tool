@@ -48,7 +48,7 @@ export default function AuditsPage() {
     <div className="flex w-full max-w-3xl flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">My Audits</h1>
-        <Link href="/">
+        <Link href="/start">
           <Button size="sm">New audit</Button>
         </Link>
       </div>
@@ -61,7 +61,7 @@ export default function AuditsPage() {
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <p className="text-foreground/60">No audits yet.</p>
-            <Link href="/">
+            <Link href="/start">
               <Button>Run your first audit</Button>
             </Link>
           </CardContent>

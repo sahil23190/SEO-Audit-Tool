@@ -10,7 +10,7 @@ import { useScrollSpy } from "@/lib/use-scroll-spy";
 import { cn } from "@/lib/utils";
 
 const TOP_LEVEL_ITEMS = [
-  { href: "/", label: "New Audit", icon: SquarePen },
+  { href: "/start", label: "New Audit", icon: SquarePen },
   { href: "/audits", label: "My Audits", icon: ListChecks },
   { href: "/keywords", label: "Keyword Research", icon: Search },
 ];
