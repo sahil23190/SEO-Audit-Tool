@@ -1,3 +1,8 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+
 import { IssueCard } from "@/components/dashboard/issues/issue-card";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,15 +16,23 @@ const ACCENT_BORDER: Record<"success" | "warning" | "danger", string> = {
   danger: "border-l-red-500",
 };
 
+// Capping the default view keeps every category tile roughly the same
+// height in the grid -- without it, a category with 20+ findings (e.g.
+// On-Page) towers over one with 2, making the whole grid look uneven.
+const VISIBLE_ISSUES_DEFAULT = 4;
+
 export function SectionCard({ section, label, data }: { section: string; label: string; data: SectionResult }) {
+  const [showAll, setShowAll] = useState(false);
   const issues = extractIssues(section, data);
   const passed = data.passed ?? [];
+  const hiddenCount = issues.length - VISIBLE_ISSUES_DEFAULT;
+  const visibleIssues = showAll ? issues : issues.slice(0, VISIBLE_ISSUES_DEFAULT);
 
   const variant = scoreVariant(data.score);
   const Icon = SECTION_ICONS[section];
 
   return (
-    <Card className={`border-l-4 ${ACCENT_BORDER[variant]}`}>
+    <Card className={`flex h-full flex-col border-l-4 ${ACCENT_BORDER[variant]}`}>
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <div className="flex items-center gap-2">
           {Icon && <Icon className="h-4 w-4 text-foreground/50" />}
@@ -27,25 +40,37 @@ export function SectionCard({ section, label, data }: { section: string; label: 
         </div>
         <Badge variant={variant}>{Math.round(data.score)}/100</Badge>
       </CardHeader>
-      <CardContent>
-        {issues.length > 0 && (
+      <CardContent className="flex flex-1 flex-col">
+        {visibleIssues.length > 0 && (
           <div className="mb-3 flex flex-col gap-2">
-            {issues.map((issue) => <IssueCard key={issue.id} issue={issue} />)}
+            {visibleIssues.map((issue) => <IssueCard key={issue.id} issue={issue} />)}
           </div>
         )}
-        {passed.length > 0 && (
-          <div>
-            <p className="mb-1 text-xs font-medium uppercase text-foreground/50">Passed</p>
-            <ul className="list-inside list-disc space-y-0.5 text-sm">
-              {passed.slice(0, 3).map((item, i) => (
-                <li key={i} className="text-emerald-400">{item}</li>
-              ))}
-            </ul>
-          </div>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="mb-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            {showAll ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            {showAll ? "Show fewer issues" : `Show ${hiddenCount} more issue${hiddenCount === 1 ? "" : "s"}`}
+          </button>
         )}
-        {issues.length === 0 && passed.length === 0 && (
-          <p className="text-sm text-foreground/50">No findings recorded.</p>
-        )}
+        <div className="mt-auto">
+          {passed.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase text-foreground/50">Passed</p>
+              <ul className="list-inside list-disc space-y-0.5 text-sm">
+                {passed.slice(0, 3).map((item, i) => (
+                  <li key={i} className="text-emerald-400">{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {issues.length === 0 && passed.length === 0 && (
+            <p className="text-sm text-foreground/50">No findings recorded.</p>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
