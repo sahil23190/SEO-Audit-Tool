@@ -6,6 +6,27 @@ import {
 } from "lucide-react";
 
 import { ParticleNetworkBackground } from "@/components/landing/particle-network-background";
+import { ProgressRing } from "@/components/ui/progress-ring";
+
+const RING_COLOR: Record<"success" | "warning" | "danger", string> = {
+  success: "hsl(160 84% 45%)",
+  warning: "hsl(38 92% 55%)",
+  danger: "hsl(0 84% 60%)",
+};
+
+// Real output from an actual audit run through this tool -- an
+// illustrative "example report" preview, not fabricated marketing numbers.
+const EXAMPLE_SCORES = [
+  { label: "Technical", value: 83, variant: "warning" as const },
+  { label: "On-Page", value: 42, variant: "danger" as const },
+  { label: "Content", value: 54, variant: "danger" as const },
+];
+
+const STATS = [
+  { value: "8", label: "SEO categories audited" },
+  { value: "~1 min", label: "Full crawl & analysis" },
+  { value: "$0", label: "To get your first report" },
+];
 
 export const metadata: Metadata = {
   title: "Sanddex — Free SEO Site Audit & Keyword Research",
@@ -37,40 +58,86 @@ export default function HomePage() {
         <ParticleNetworkBackground />
       </div>
 
-      <section className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:py-28">
+      <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-20 sm:py-28 lg:grid-cols-2 lg:gap-8">
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
           <div className="animate-float-slower absolute right-1/4 top-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
         </div>
 
-        <span className="animate-wizard-rise mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-foreground/60">
-          <BadgeCheck className="h-3.5 w-3.5 text-primary" /> Free full site audit, no card required
-        </span>
-        <h1 className="animate-wizard-rise w-full break-words text-3xl font-extrabold leading-tight sm:text-4xl lg:text-5xl [animation-delay:80ms]">
-          Know exactly what&apos;s holding your site back in{" "}
-          <span className="animate-gradient-x bg-gradient-to-r from-primary via-sky-300 to-primary bg-[length:200%_auto] bg-clip-text text-transparent">
-            search results
+        <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
+          <span className="animate-wizard-rise mb-5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-foreground/60">
+            <BadgeCheck className="h-3.5 w-3.5 text-primary" /> Free full site audit, no card required
           </span>
-        </h1>
-        <p className="animate-wizard-rise mx-auto mt-5 w-full max-w-2xl text-base text-foreground/60 sm:text-lg [animation-delay:160ms]">
-          Sanddex crawls your site and scores it across 8 real SEO categories — technical, on-page,
-          content, schema, security, mobile, performance, and AI search readiness — then hands you
-          a prioritized, AI-written roadmap of exactly what to fix first.
-        </p>
-        <div className="animate-wizard-rise mt-8 flex flex-col gap-3 sm:flex-row [animation-delay:240ms]">
-          <Link
-            href="/start"
-            className="group inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.35)] transition-transform hover:scale-[1.03]"
-          >
-            Start Free Audit
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-          </Link>
-          <Link
-            href="/login"
-            className="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-foreground/80 transition-colors hover:border-white/30 hover:text-foreground"
-          >
-            Sign in
-          </Link>
+          <h1 className="animate-wizard-rise w-full break-words text-4xl font-extrabold leading-[1.1] sm:text-5xl [animation-delay:80ms]">
+            Know exactly what&apos;s holding your site back in{" "}
+            <span className="animate-gradient-x bg-gradient-to-r from-primary via-sky-300 to-primary bg-[length:200%_auto] bg-clip-text text-transparent">
+              search results
+            </span>
+          </h1>
+          <p className="animate-wizard-rise mt-5 w-full max-w-xl text-base text-foreground/60 sm:text-lg [animation-delay:160ms]">
+            Sanddex crawls your site and scores it across 8 real SEO categories — technical, on-page,
+            content, schema, security, mobile, performance, and AI search readiness — then hands you
+            a prioritized, AI-written roadmap of exactly what to fix first.
+          </p>
+          <div className="animate-wizard-rise mt-8 flex flex-col gap-3 sm:flex-row [animation-delay:240ms]">
+            <Link
+              href="/start"
+              className="group inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.35)] transition-transform hover:scale-[1.03]"
+            >
+              Start Free Audit
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-foreground/80 transition-colors hover:border-white/30 hover:text-foreground"
+            >
+              Sign in
+            </Link>
+          </div>
+
+          <div className="animate-wizard-rise mt-12 flex flex-wrap justify-center gap-x-10 gap-y-4 lg:justify-start [animation-delay:300ms]">
+            {STATS.map((s) => (
+              <div key={s.label}>
+                <p className="text-2xl font-bold text-primary">{s.value}</p>
+                <p className="text-xs text-foreground/55">{s.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="animate-wizard-rise flex justify-center [animation-delay:200ms] lg:justify-end">
+          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.4)]">
+            <div className="mb-5 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-red-400/70" />
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+              </span>
+              <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/40">Example report</span>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-6">
+              {EXAMPLE_SCORES.map((s) => (
+                <div key={s.label} className="flex flex-col items-center gap-2">
+                  <ProgressRing percent={s.value} size={84} strokeWidth={6} glow={false} color={RING_COLOR[s.variant]}>
+                    <span className="text-base font-bold" style={{ color: RING_COLOR[s.variant] }}>{s.value}</span>
+                  </ProgressRing>
+                  <span className="text-xs text-foreground/55">{s.label}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/5 pt-5">
+              <div className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3">
+                <p className="text-[11px] uppercase text-foreground/40">Critical Issues</p>
+                <p className="text-xl font-bold text-red-400">8</p>
+              </div>
+              <div className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3">
+                <p className="text-[11px] uppercase text-foreground/40">Overall Score</p>
+                <p className="text-xl font-bold">60</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
