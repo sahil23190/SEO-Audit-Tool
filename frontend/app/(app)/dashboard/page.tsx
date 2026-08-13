@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { CategoryScoreCard } from "@/components/dashboard/category-score-card";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
@@ -16,6 +16,7 @@ import {
   type Audit, type AiRecommendations, type AuditResultsOut, type AuditStatus, type ReportOut, type SectionResult,
   getAudit, getAuditPdf, getAuditResults, getAuditStatus,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { useDashboardNav } from "@/lib/dashboard-nav-context";
 import { SECTION_LABELS, buildSectionNavItems, computeDashboardStats } from "@/lib/dashboard-utils";
 import { extractIssues } from "@/lib/extract-issues";
@@ -24,9 +25,11 @@ const POLL_INTERVAL_MS = 2000;
 const IN_PROGRESS_STATUSES: AuditStatus[] = ["pending", "crawling", "analyzing", "generating_report"];
 
 function DashboardContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const auditId = searchParams.get("audit");
   const { setSections } = useDashboardNav();
+  const { user, loading: authLoading } = useAuth();
 
   const [audit, setAudit] = useState<Audit | null>(null);
   const [status, setStatus] = useState<AuditStatus | null>(null);
@@ -34,6 +37,24 @@ function DashboardContent() {
   const [results, setResults] = useState<AuditResultsOut | null>(null);
   const [pdf, setPdf] = useState<ReportOut | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Viewing a specific audit never required login -- audits are anonymous
+  // by design, and this page is reachable straight off the wizard before
+  // anyone has signed up. But if you WERE signed in and then sign out
+  // while looking at one, you should get bounced like /audits and
+  // /keywords do, rather than the page just quietly sitting there still
+  // showing everything. wasAuthenticated only flips true once a real
+  // session is observed, so a visitor who was never logged in (the
+  // anonymous case) never triggers this redirect.
+  const wasAuthenticated = useRef(false);
+  useEffect(() => {
+    if (user) wasAuthenticated.current = true;
+  }, [user]);
+  useEffect(() => {
+    if (!authLoading && !user && wasAuthenticated.current) {
+      router.replace("/login");
+    }
+  }, [authLoading, user, router]);
 
   useEffect(() => {
     if (!auditId) return;
