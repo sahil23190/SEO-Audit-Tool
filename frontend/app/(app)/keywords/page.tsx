@@ -126,8 +126,10 @@ function KeywordResearchContent() {
 
       {ready && status && (
         <>
-          <div className="flex items-center justify-between text-xs text-foreground/50">
-            <span>Connected property: <span className="text-foreground/80">{status.selected_property}</span></span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground/50">
+            <span className="min-w-0 truncate">
+              Connected property: <span className="text-foreground/80">{status.selected_property}</span>
+            </span>
             <Button variant="outline" size="sm" onClick={handleDisconnect}>Disconnect</Button>
           </div>
 

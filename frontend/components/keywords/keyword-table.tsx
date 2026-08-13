@@ -52,9 +52,9 @@ export function KeywordTable({ rows }: { rows: RankingRow[] }) {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex-col items-stretch gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle className="text-base">Ranking Keywords</CardTitle>
-        <div className="relative w-56">
+        <div className="relative w-full sm:w-56">
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/40" />
           <Input
             value={query}

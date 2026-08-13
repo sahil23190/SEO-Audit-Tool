@@ -67,7 +67,7 @@ export function StepChooseScope({
             </button>
           </div>
 
-          <div className="mb-5 grid grid-cols-2 gap-2.5">
+          <div className="mb-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {CATEGORIES.map(({ key, title, description, icon: Icon }) => {
               const on = selected.has(key);
               return (

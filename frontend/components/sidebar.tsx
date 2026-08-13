@@ -24,7 +24,7 @@ function TopLevelNav({ orientation }: { orientation: "vertical" | "horizontal" }
       {vertical && (
         <p className="mb-1.5 px-2 pt-0.5 text-[11px] font-semibold uppercase tracking-widest text-foreground/35">Menu</p>
       )}
-      <nav className={cn("flex gap-1.5", vertical ? "flex-col" : "flex-row")}>
+      <nav className={cn("flex gap-1.5", vertical ? "flex-col" : "flex-row overflow-x-auto")}>
         {TOP_LEVEL_ITEMS.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
           return (
@@ -58,7 +58,7 @@ function TopLevelNav({ orientation }: { orientation: "vertical" | "horizontal" }
   );
 }
 
-function OnThisPageNav() {
+function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal" }) {
   const { sections } = useDashboardNav();
   const ids = sections.map((s) => s.id);
   const activeId = useScrollSpy(ids);
@@ -66,6 +66,36 @@ function OnThisPageNav() {
   if (sections.length === 0) return null;
 
   const activeIndex = sections.findIndex((s) => s.id === activeId);
+
+  // Mobile/tablet: a horizontally scrollable pill row -- same jump-to-
+  // section links as the desktop rail, just without the vertical
+  // connecting line/"visited" styling that only makes sense stacked.
+  if (orientation === "horizontal") {
+    return (
+      <nav className="flex gap-1.5 overflow-x-auto">
+        {sections.map(({ id, label }) => {
+          const key = id.replace(/^section-/, "");
+          const Icon = SECTION_ICONS[key];
+          const isActive = activeId === id;
+          return (
+            <a
+              key={id}
+              href={`#${id}`}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-medium transition-all duration-200",
+                isActive
+                  ? "border-primary/50 bg-primary/15 text-foreground"
+                  : "border-white/10 bg-white/[0.03] text-foreground/60",
+              )}
+            >
+              {Icon && <Icon className={cn("h-3 w-3", isActive ? "text-primary" : "text-foreground/40")} />}
+              {label}
+            </a>
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
     <div className="animate-wizard-rise mt-4 rounded-2xl border border-white/5 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-1.5">
@@ -118,11 +148,12 @@ export function Sidebar() {
         />
         <div className="relative flex flex-col">
           <TopLevelNav orientation="vertical" />
-          <OnThisPageNav />
+          <OnThisPageNav orientation="vertical" />
         </div>
       </aside>
-      <div className="-mx-4 mb-4 overflow-x-auto border-b border-white/10 px-4 pb-3 lg:hidden">
+      <div className="-mx-4 mb-4 flex flex-col gap-2.5 border-b border-white/10 px-4 pb-3 lg:hidden">
         <TopLevelNav orientation="horizontal" />
+        <OnThisPageNav orientation="horizontal" />
       </div>
     </>
   );
