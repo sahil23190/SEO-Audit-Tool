@@ -31,7 +31,14 @@ API_DOMAIN=api.yourdomain.com
 
 Also set `CORS_ORIGINS=https://app.yourdomain.com` so the backend only accepts browser requests from your real frontend domain, and (optional, for the n8n integration point) `WEBHOOK_URL` pointing at an n8n Webhook-trigger node URL if you want audit completion/failure events pushed there.
 
-**The tool has no authentication.** Anyone who can reach `DOMAIN`/`API_DOMAIN` can run audits and read any audit's results by ID. That's fine for a private/internal deployment; if you're exposing this publicly, put it behind your own auth (a reverse-proxy basic-auth rule, a VPN, Cloudflare Access, etc.) — there's nothing in the app itself to gate access.
+**Don't forget `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`.** These get baked into the frontend's JS bundle at *build* time (see `frontend/Dockerfile.prod`'s build args), not read at runtime — if they're blank when you build, login/signup will silently fail in production even though the build itself succeeds. Same Supabase project as `SUPABASE_URL` above, but the public anon key, not the service-role key (Supabase dashboard → Project Settings → API).
+
+**Running an audit doesn't require an account** (anonymous audits by design — see the landing page), **but viewing `/audits`, `/keywords`, and creating an account all go through real Supabase Auth now.** Anyone who can reach `DOMAIN` can still run an audit and view its results by ID without logging in — that part is intentional, not a gap. If you want to restrict *that* too, put the whole app behind your own auth layer (Cloudflare Access, a VPN, etc.); there's nothing built in to gate anonymous audit access specifically.
+
+**If Keyword Research's Google Search Console connect is in use**, three more values need to change from their local-dev (`localhost`) defaults or that feature will 400 in production exactly the way it did in local dev the first time it was set up:
+- `GOOGLE_OAUTH_REDIRECT_URI=https://api.yourdomain.com/gsc/callback` — and this **exact** URL must also be added to the OAuth client's "Authorized redirect URIs" list in Google Cloud Console (Credentials page), or Google returns `Error 400: redirect_uri_mismatch`.
+- `FRONTEND_URL=https://app.yourdomain.com` — where `/gsc/callback` redirects the browser back to after connecting.
+- `CORS_ORIGINS` (above) must already be your real frontend origin, not `localhost`.
 
 ## 3. Firewall
 
