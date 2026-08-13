@@ -33,6 +33,12 @@ router = APIRouter(prefix="/keywords", tags=["keywords"])
 _VALID_RANGES = {"7d", "28d", "3m", "6m"}
 _SEARCH_LOOKBACK_RANGE = "3m"
 _RELATED_KEYWORD_LIMIT = 20
+# Reserved independently so rising queries can't get crowded out entirely
+# by a long top_queries list (Trends often returns 20+ top queries, which
+# would otherwise fill the whole _RELATED_KEYWORD_LIMIT before rising
+# queries are ever appended).
+_TRENDS_TOP_LIMIT = 12
+_TRENDS_RISING_LIMIT = 8
 _STOPWORDS = {"the", "a", "an", "of", "for", "and", "or", "to", "in", "on", "with"}
 
 
@@ -204,6 +210,12 @@ async def _gsc_related_keywords(db: Client, connection: dict | None, q: str) -> 
     ]
 
 
+def _format_trend_value(value: int | str, *, is_rising: bool) -> str:
+    if isinstance(value, str):
+        return value  # Already formatted by the source (e.g. "Breakout") -- pass through.
+    return f"+{value:,}%" if is_rising else str(value)
+
+
 @router.get("/related", response_model=RelatedKeywordsOut)
 async def get_related_keywords(
     q: str = Query(..., min_length=1), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
@@ -217,23 +229,23 @@ async def get_related_keywords(
     # scraped-Trends upstream is unconfigured, erroring, or rate-limited.
     trends = await trends_related.get_related_queries_cached(db, keyword=q)
     if trends:
-        for item in trends["top_queries"]:
+        for item in trends["top_queries"][:_TRENDS_TOP_LIMIT]:
             keyword = item["query"]
             if keyword.lower() in seen:
                 continue
             seen.add(keyword.lower())
             related.append(RelatedKeywordOut(
                 keyword=keyword, search_intent=classify_intent(keyword), source="trends",
-                trend_value=str(item["value"]),
+                trend_value=_format_trend_value(item["value"], is_rising=False),
             ))
-        for item in trends["rising_queries"]:
+        for item in trends["rising_queries"][:_TRENDS_RISING_LIMIT]:
             keyword = item["query"]
             if keyword.lower() in seen:
                 continue
             seen.add(keyword.lower())
             related.append(RelatedKeywordOut(
                 keyword=keyword, search_intent=classify_intent(keyword), source="trends", is_rising=True,
-                trend_value=str(item["value"]),
+                trend_value=_format_trend_value(item["value"], is_rising=True),
             ))
 
     return RelatedKeywordsOut(keyword=q, related=related[:_RELATED_KEYWORD_LIMIT])
