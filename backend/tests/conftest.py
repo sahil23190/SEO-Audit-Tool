@@ -3,6 +3,7 @@ import time
 
 import pytest
 from bs4 import BeautifulSoup
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jose import jwk as jose_jwk, jwt as jose_jwt
@@ -29,6 +30,10 @@ def _isolate_secrets(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_PAGESPEED_API_KEY", "")
     monkeypatch.setenv("WEBHOOK_URL", "")
+    # A real (throwaway) Fernet key, not a placeholder string -- crypto.py
+    # would fail to construct a Fernet instance otherwise.
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("OAUTH_STATE_SECRET", "test-oauth-state-secret")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

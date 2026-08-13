@@ -1,0 +1,39 @@
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { RelatedKeyword } from "@/lib/api-gsc";
+
+export function RelatedKeywords({ related }: { related: RelatedKeyword[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Related Keywords</CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {related.length === 0 ? (
+          <p className="py-4 text-sm text-foreground/50">
+            No related keywords found in your Search Console history yet for this term.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {related.map((item) => (
+              <div
+                key={item.keyword}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white/[0.02] px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{item.keyword}</p>
+                  <p className="text-xs text-foreground/50">
+                    Volume: {item.search_volume}
+                    {item.position !== null && ` · Position ${item.position.toFixed(1)}`}
+                    {item.clicks !== null && ` · ${item.clicks} clicks`}
+                  </p>
+                </div>
+                <Badge variant="neutral">{item.search_intent}</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

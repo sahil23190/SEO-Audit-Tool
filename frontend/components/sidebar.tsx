@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ListChecks, SquarePen } from "lucide-react";
+import { ListChecks, Search, SquarePen } from "lucide-react";
 
 import { useDashboardNav } from "@/lib/dashboard-nav-context";
 import { SECTION_ICONS } from "@/lib/dashboard-utils";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 const TOP_LEVEL_ITEMS = [
   { href: "/", label: "New Audit", icon: SquarePen },
   { href: "/audits", label: "My Audits", icon: ListChecks },
+  { href: "/keywords", label: "Keyword Research", icon: Search },
 ];
 
 function TopLevelNav({ orientation }: { orientation: "vertical" | "horizontal" }) {

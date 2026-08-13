@@ -3,6 +3,7 @@ routes and the Arq worker. Keeping raw `.table(...)` calls out of route/task
 bodies makes the pipeline (which calls these same helpers from inside
 `run_audit_job`) straightforward to wire up."""
 
+from datetime import date
 from typing import Any
 
 from supabase import Client
@@ -97,3 +98,97 @@ def upsert_report(db: Client, *, audit_id: str, storage_path: str, file_size_byt
         {"audit_id": audit_id, "storage_path": storage_path, "file_size_bytes": file_size_bytes},
         on_conflict="audit_id",
     ).execute()
+
+
+# ---------------------------------------------------------------------------
+# Keyword Research (Google Search Console)
+# ---------------------------------------------------------------------------
+
+def get_gsc_connection(db: Client, *, user_id: str) -> dict[str, Any] | None:
+    result = db.table("gsc_connections").select("*").eq("user_id", user_id).maybe_single().execute()
+    return result.data if result else None
+
+
+def upsert_gsc_connection(
+    db: Client,
+    *,
+    user_id: str,
+    refresh_token_encrypted: str,
+    access_token_encrypted: str,
+    access_token_expires_at: str,
+) -> dict[str, Any]:
+    result = (
+        db.table("gsc_connections")
+        .upsert(
+            {
+                "user_id": user_id,
+                "refresh_token_encrypted": refresh_token_encrypted,
+                "access_token_encrypted": access_token_encrypted,
+                "access_token_expires_at": access_token_expires_at,
+            },
+            on_conflict="user_id",
+        )
+        .execute()
+    )
+    return result.data[0]
+
+
+def update_gsc_connection_tokens(
+    db: Client, *, connection_id: str, access_token_encrypted: str, access_token_expires_at: str,
+) -> None:
+    db.table("gsc_connections").update(
+        {"access_token_encrypted": access_token_encrypted, "access_token_expires_at": access_token_expires_at},
+    ).eq("id", connection_id).execute()
+
+
+def update_gsc_connection_sync_time(db: Client, *, connection_id: str) -> None:
+    db.table("gsc_connections").update({"last_synced_at": "now()"}).eq("id", connection_id).execute()
+
+
+def select_gsc_property(db: Client, *, connection_id: str, property: str) -> None:
+    db.table("gsc_connections").update({"selected_property": property}).eq("id", connection_id).execute()
+
+
+def delete_gsc_connection(db: Client, *, user_id: str) -> None:
+    db.table("gsc_connections").delete().eq("user_id", user_id).execute()
+
+
+def upsert_gsc_query_stats(db: Client, *, rows: list[dict[str, Any]]) -> None:
+    # Chunked to stay well under PostgREST's request-size limits on sites
+    # with a large query history.
+    chunk_size = 1000
+    for i in range(0, len(rows), chunk_size):
+        db.table("gsc_query_stats").upsert(
+            rows[i : i + chunk_size], on_conflict="connection_id,property,date,query,page",
+        ).execute()
+
+
+def get_gsc_query_stats(
+    db: Client, *, connection_id: str, property: str, start_date: date, end_date: date, query: str | None = None,
+) -> list[dict[str, Any]]:
+    request = (
+        db.table("gsc_query_stats")
+        .select("*")
+        .eq("connection_id", connection_id)
+        .eq("property", property)
+        .gte("date", start_date.isoformat())
+        .lte("date", end_date.isoformat())
+    )
+    if query is not None:
+        request = request.eq("query", query)
+    return request.execute().data
+
+
+def get_cached_dates(
+    db: Client, *, connection_id: str, property: str, start_date: date, end_date: date,
+) -> set[date]:
+    result = (
+        db.table("gsc_query_stats")
+        .select("date")
+        .eq("connection_id", connection_id)
+        .eq("property", property)
+        .gte("date", start_date.isoformat())
+        .lte("date", end_date.isoformat())
+        .execute()
+    )
+    return {date.fromisoformat(row["date"]) for row in result.data}

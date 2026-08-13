@@ -1,0 +1,239 @@
+"""Keyword Research endpoints -- everything here is backed by the user's
+own Google Search Console data (real, free, official) or plain rule-based
+text analysis (search intent). Search Volume/CPC/Keyword Difficulty are
+never available in this phase and are always reported as "Unavailable"
+(see app/models/gsc.py) -- there is no free, official source for them."""
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from supabase import Client
+
+from app.api.deps import get_db
+from app.core.security import get_current_user_id_required
+from app.db.queries import get_gsc_connection, get_gsc_query_stats
+from app.models.gsc import (
+    KeywordOpportunitiesOut, KeywordOverviewOut, KeywordPerformanceOut, OpportunityItemOut,
+    RankingRowOut, RelatedKeywordOut, RelatedKeywordsOut,
+)
+from app.services import gsc_client
+from app.services.gsc_sync import ensure_fresh_data, resolve_date_range
+from app.services.gsc_tokens import get_valid_access_token
+from app.services.keyword_intent import classify_intent
+
+router = APIRouter(prefix="/keywords", tags=["keywords"])
+
+_VALID_RANGES = {"7d", "28d", "3m", "6m"}
+_SEARCH_LOOKBACK_RANGE = "3m"
+_RELATED_KEYWORD_LIMIT = 20
+_STOPWORDS = {"the", "a", "an", "of", "for", "and", "or", "to", "in", "on", "with"}
+
+
+def _require_property(db: Client, user_id: str) -> dict:
+    connection = get_gsc_connection(db, user_id=user_id)
+    if not connection or not connection.get("selected_property"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Connect Google Search Console and select a property to see this data.",
+        )
+    return connection
+
+
+def _aggregate_by_query(stats: list[dict]) -> list[RankingRowOut]:
+    by_query: dict[str, dict] = {}
+    for row in stats:
+        agg = by_query.setdefault(row["query"], {"clicks": 0, "impressions": 0, "pos_weighted": 0.0, "pages": {}})
+        clicks, impressions = row["clicks"], row["impressions"]
+        agg["clicks"] += clicks
+        agg["impressions"] += impressions
+        # GSC's own "position" is itself an impression-weighted average --
+        # rolling several rows back up the same way keeps that meaning.
+        agg["pos_weighted"] += row["position"] * max(impressions, 1)
+        agg["pages"][row["page"]] = agg["pages"].get(row["page"], 0) + clicks
+
+    rows = []
+    for query, agg in by_query.items():
+        weight = sum(max(0, v) for v in [agg["impressions"]]) or 1
+        top_page = max(agg["pages"].items(), key=lambda kv: kv[1])[0] if agg["pages"] else ""
+        rows.append(RankingRowOut(
+            query=query,
+            position=round(agg["pos_weighted"] / weight, 2),
+            clicks=agg["clicks"],
+            impressions=agg["impressions"],
+            ctr=round(agg["clicks"] / agg["impressions"], 4) if agg["impressions"] else 0.0,
+            page=top_page,
+        ))
+    return sorted(rows, key=lambda r: r.impressions, reverse=True)
+
+
+@router.get("/performance", response_model=KeywordPerformanceOut)
+async def get_performance(
+    range: str = Query("28d"), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
+) -> KeywordPerformanceOut:
+    if range not in _VALID_RANGES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"range must be one of {sorted(_VALID_RANGES)}")
+    connection = _require_property(db, user_id)
+    start_date, end_date = resolve_date_range(range)
+    await ensure_fresh_data(db, connection, start_date=start_date, end_date=end_date)
+
+    stats = get_gsc_query_stats(
+        db, connection_id=connection["id"], property=connection["selected_property"], start_date=start_date, end_date=end_date,
+    )
+    rows = _aggregate_by_query(stats)
+    total_clicks = sum(r.clicks for r in rows)
+    total_impressions = sum(r.impressions for r in rows)
+    weight = sum(s["impressions"] for s in stats) or 1
+    avg_position = sum(s["position"] * s["impressions"] for s in stats) / weight if stats else None
+
+    return KeywordPerformanceOut(
+        range=range,
+        data_current_through=end_date,
+        total_clicks=total_clicks,
+        total_impressions=total_impressions,
+        avg_ctr=round(total_clicks / total_impressions, 4) if total_impressions else 0.0,
+        avg_position=round(avg_position, 2) if avg_position is not None else None,
+        rows=rows,
+    )
+
+
+@router.get("/search", response_model=KeywordOverviewOut)
+async def search_keyword(
+    q: str = Query(..., min_length=1),
+    country: str | None = Query(None, min_length=3, max_length=3),
+    user_id: str = Depends(get_current_user_id_required),
+    db: Client = Depends(get_db),
+) -> KeywordOverviewOut:
+    intent = classify_intent(q)
+    connection = get_gsc_connection(db, user_id=user_id)
+
+    if not connection or not connection.get("selected_property"):
+        return KeywordOverviewOut(keyword=q, search_intent=intent, has_gsc_data=False)
+
+    # A single-keyword lookup is targeted, low-frequency, and user-
+    # initiated -- queried live against GSC rather than through the bulk
+    # per-day cache (which has no country dimension, see gsc_sync.py).
+    start_date, end_date = resolve_date_range(_SEARCH_LOOKBACK_RANGE)
+    access_token = await get_valid_access_token(db, connection)
+    filters = [{"dimension": "query", "operator": "equals", "expression": q}]
+    if country:
+        filters.append({"dimension": "country", "operator": "equals", "expression": country.lower()})
+
+    rows = await gsc_client.query_search_analytics(
+        access_token, connection["selected_property"], start_date=start_date, end_date=end_date,
+        dimensions=["page"], filters=filters,
+    )
+    if not rows:
+        return KeywordOverviewOut(keyword=q, search_intent=intent, has_gsc_data=False)
+
+    total_clicks = sum(r.get("clicks", 0) for r in rows)
+    total_impressions = sum(r.get("impressions", 0) for r in rows)
+    weight = total_impressions or 1
+    avg_position = sum(r.get("position", 0) * r.get("impressions", 0) for r in rows) / weight
+
+    return KeywordOverviewOut(
+        keyword=q,
+        search_intent=intent,
+        has_gsc_data=True,
+        avg_position=round(avg_position, 2),
+        clicks=total_clicks,
+        impressions=total_impressions,
+        ctr=round(total_clicks / total_impressions, 4) if total_impressions else 0.0,
+        ranking_pages=[r["keys"][0] for r in rows],
+    )
+
+
+@router.get("/related", response_model=RelatedKeywordsOut)
+async def get_related_keywords(
+    q: str = Query(..., min_length=1), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
+) -> RelatedKeywordsOut:
+    connection = get_gsc_connection(db, user_id=user_id)
+    if not connection or not connection.get("selected_property"):
+        return RelatedKeywordsOut(keyword=q, related=[])
+
+    start_date, end_date = resolve_date_range(_SEARCH_LOOKBACK_RANGE)
+    await ensure_fresh_data(db, connection, start_date=start_date, end_date=end_date)
+    stats = get_gsc_query_stats(
+        db, connection_id=connection["id"], property=connection["selected_property"], start_date=start_date, end_date=end_date,
+    )
+
+    words = [w.strip(",.%") for w in q.lower().split() if len(w) > 2 and w not in _STOPWORDS]
+    if not words:
+        return RelatedKeywordsOut(keyword=q, related=[])
+
+    matches = [s for s in stats if s["query"].lower() != q.lower() and any(w in s["query"].lower() for w in words)]
+    aggregated = _aggregate_by_query(matches)[:_RELATED_KEYWORD_LIMIT]
+
+    related = [
+        RelatedKeywordOut(
+            keyword=r.query, search_intent=classify_intent(r.query), position=r.position, clicks=r.clicks, impressions=r.impressions,
+        )
+        for r in aggregated
+    ]
+    return RelatedKeywordsOut(keyword=q, related=related)
+
+
+@router.get("/opportunities", response_model=KeywordOpportunitiesOut)
+async def get_opportunities(
+    range: str = Query("28d"), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
+) -> KeywordOpportunitiesOut:
+    if range not in _VALID_RANGES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"range must be one of {sorted(_VALID_RANGES)}")
+    connection = _require_property(db, user_id)
+    start_date, end_date = resolve_date_range(range)
+    await ensure_fresh_data(db, connection, start_date=start_date, end_date=end_date)
+
+    stats = get_gsc_query_stats(
+        db, connection_id=connection["id"], property=connection["selected_property"], start_date=start_date, end_date=end_date,
+    )
+    rows = _aggregate_by_query(stats)
+
+    def to_item(r: RankingRowOut, position_change: float | None = None) -> OpportunityItemOut:
+        return OpportunityItemOut(
+            query=r.query, position=r.position, clicks=r.clicks, impressions=r.impressions, ctr=r.ctr, page=r.page,
+            position_change=position_change,
+        )
+
+    quick_wins = sorted([r for r in rows if 4 <= r.position <= 10], key=lambda r: r.impressions, reverse=True)
+    striking_distance = sorted([r for r in rows if 11 <= r.position <= 20], key=lambda r: r.impressions, reverse=True)
+
+    # "Expected" CTR for a position is a rough curve, not a real benchmark
+    # source -- used only as a relative signal for sorting, not displayed
+    # as a number, so it doesn't run afoul of "never fabricate data".
+    def expected_ctr(position: float) -> float:
+        if position <= 3:
+            return 0.15
+        if position <= 10:
+            return 0.03
+        return 0.01
+
+    high_impression_low_ctr = sorted(
+        [r for r in rows if r.impressions >= 50 and r.ctr < expected_ctr(r.position)],
+        key=lambda r: r.impressions, reverse=True,
+    )
+
+    # Improving/declining: compare average position in the first half of
+    # the range vs. the second half, using the stored per-day rows.
+    midpoint = start_date + (end_date - start_date) / 2
+    first_half = [s for s in stats if s["date"] < midpoint.isoformat()]
+    second_half = [s for s in stats if s["date"] >= midpoint.isoformat()]
+    first_positions = {r.query: r.position for r in _aggregate_by_query(first_half)}
+    second_positions = {r.query: r.position for r in _aggregate_by_query(second_half)}
+
+    improving, declining = [], []
+    for r in rows:
+        before, after = first_positions.get(r.query), second_positions.get(r.query)
+        if before is None or after is None:
+            continue
+        change = before - after  # positive = moved up (lower position number is better)
+        if change >= 3:
+            improving.append(to_item(r, position_change=round(change, 2)))
+        elif change <= -3:
+            declining.append(to_item(r, position_change=round(change, 2)))
+
+    improving.sort(key=lambda i: i.position_change or 0, reverse=True)
+    declining.sort(key=lambda i: i.position_change or 0)
+
+    return KeywordOpportunitiesOut(
+        quick_wins=[to_item(r) for r in quick_wins[:20]],
+        striking_distance=[to_item(r) for r in striking_distance[:20]],
+        high_impression_low_ctr=[to_item(r) for r in high_impression_low_ctr[:20]],
+        improving=improving[:20],
+        declining=declining[:20],
+    )

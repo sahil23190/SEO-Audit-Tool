@@ -94,7 +94,7 @@ export interface ReportOut {
   generated_at: string;
 }
 
-async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   // getSession() reads from the SDK's in-memory/localStorage cache and only
