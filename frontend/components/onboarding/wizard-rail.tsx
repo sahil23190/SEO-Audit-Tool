@@ -12,7 +12,7 @@ export function WizardRail({ labels, activeIndex }: { labels: string[]; activeIn
               className={cn(
                 "flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition-all",
                 i < activeIndex && "border-emerald-500 bg-emerald-500/15 text-emerald-400",
-                i === activeIndex && "border-primary bg-primary text-primary-foreground shadow-[0_0_0_4px_hsl(var(--primary)/0.15)]",
+                i === activeIndex && "border-primary bg-primary text-primary-foreground shadow-[0_0_0_4px_hsl(var(--primary)/0.15),0_0_16px_hsl(var(--primary)/0.6)]",
                 i > activeIndex && "border-border bg-card text-foreground/40",
               )}
             >

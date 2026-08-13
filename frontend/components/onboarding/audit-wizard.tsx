@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { ParticleNetworkBackground } from "@/components/landing/particle-network-background";
 import { StepAddSite } from "@/components/onboarding/step-add-site";
 import { StepChooseScope } from "@/components/onboarding/step-choose-scope";
 import { StepProcessing } from "@/components/onboarding/step-processing";
@@ -164,7 +165,13 @@ export function AuditWizard() {
   const scopeLabel = `Step ${includesSignup ? 3 : 2} of ${totalSteps}`;
 
   return (
-    <div className="flex min-h-[calc(100vh-56px)] flex-col items-center px-4 py-8">
+    <div className="relative flex min-h-[calc(100vh-56px)] flex-col items-center overflow-hidden px-4 py-8">
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+        <ParticleNetworkBackground />
+        <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
+        <div className="animate-float-slower absolute right-1/4 top-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
+      </div>
+
       <WizardRail labels={railLabels} activeIndex={stepToRailIndex[step]} />
 
       <div className="flex w-full flex-1 flex-col items-center justify-center py-8">
