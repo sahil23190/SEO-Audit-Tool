@@ -9,18 +9,19 @@ interface Particle {
   vy: number;
 }
 
-const PARTICLE_COUNT = 70;
+const PARTICLE_COUNT = 90;
 const LINK_DISTANCE = 130;
 const DOT_RGB = "56, 189, 248"; // sky-400, matches the --primary hue used everywhere else
-const SPEED = 0.15;
+const SPEED = 0.45;
+// Slowed rather than fully frozen under prefers-reduced-motion -- this is
+// a low-intensity decorative background, not the kind of large-scale
+// motion that preference exists to suppress, so it keeps a faint drift
+// instead of stopping outright.
+const REDUCED_MOTION_FACTOR = 0.15;
 
 /** Animated constellation-style background -- drifting dots with thin
  * lines drawn between nearby ones, redrawn every frame on canvas. No
- * animation library; ~70 particles keeps the O(n^2) link check trivial.
- * Isolated as its own client component so the landing page itself stays
- * a server component (this is the only part that needs the DOM/canvas).
- * Respects prefers-reduced-motion by drawing one static frame instead of
- * animating. */
+ * animation library; ~90 particles keeps the O(n^2) link check trivial. */
 export function ParticleNetworkBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -29,7 +30,7 @@ export function ParticleNetworkBackground() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const speedFactor = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? REDUCED_MOTION_FACTOR : 1;
     let width = 0;
     let height = 0;
     let particles: Particle[] = [];
@@ -59,15 +60,13 @@ export function ParticleNetworkBackground() {
     function draw() {
       ctx!.clearRect(0, 0, width, height);
 
-      if (!reducedMotion) {
-        for (const p of particles) {
-          p.x += p.vx;
-          p.y += p.vy;
-          if (p.x < 0 || p.x > width) p.vx *= -1;
-          if (p.y < 0 || p.y > height) p.vy *= -1;
-          p.x = Math.max(0, Math.min(width, p.x));
-          p.y = Math.max(0, Math.min(height, p.y));
-        }
+      for (const p of particles) {
+        p.x += p.vx * speedFactor;
+        p.y += p.vy * speedFactor;
+        if (p.x < 0 || p.x > width) p.vx *= -1;
+        if (p.y < 0 || p.y > height) p.vy *= -1;
+        p.x = Math.max(0, Math.min(width, p.x));
+        p.y = Math.max(0, Math.min(height, p.y));
       }
 
       for (let i = 0; i < particles.length; i++) {
@@ -93,13 +92,12 @@ export function ParticleNetworkBackground() {
         ctx!.fill();
       }
 
-      if (!reducedMotion) frameId = requestAnimationFrame(draw);
+      frameId = requestAnimationFrame(draw);
     }
 
     function handleResize() {
       resize();
       seed();
-      if (reducedMotion) draw();
     }
 
     resize();
