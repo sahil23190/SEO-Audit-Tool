@@ -15,7 +15,7 @@ export function StepSignup({ onSuccess }: { onSuccess: () => void }) {
           <p className="mb-6 text-sm text-foreground/60">
             Free to start, no card required. You&apos;ll get a full SEO audit in about a minute.
           </p>
-          <AuthForm onSuccess={onSuccess} showHeading={false} />
+          <AuthForm onSuccess={onSuccess} showHeading={false} initialMode="sign-up" />
         </CardContent>
       </Card>
     </div>

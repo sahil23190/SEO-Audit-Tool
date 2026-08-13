@@ -10,10 +10,16 @@ import { useAuth } from "@/lib/auth-context";
  * and the onboarding wizard's sign-up step -- `onSuccess` fires once a real
  * session exists (sign-in, or sign-up that didn't need email confirmation);
  * the caller decides what "success" means (redirect vs. advance a step). */
-export function AuthForm({ onSuccess, showHeading = true }: { onSuccess: () => void; showHeading?: boolean }) {
+export function AuthForm({
+  onSuccess, showHeading = true, initialMode = "sign-in",
+}: {
+  onSuccess: () => void;
+  showHeading?: boolean;
+  initialMode?: "sign-in" | "sign-up";
+}) {
   const { signInWithGoogle, signInWithPassword, signUp } = useAuth();
 
-  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [mode, setMode] = useState<"sign-in" | "sign-up">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);

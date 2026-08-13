@@ -99,8 +99,8 @@ export function NavAuth() {
 
   if (!user) {
     return (
-      <Link href="/login">
-        <Button variant="outline" size="sm">Sign in</Button>
+      <Link href="/login?mode=sign-up">
+        <Button variant="outline" size="sm">Sign up</Button>
       </Link>
     );
   }

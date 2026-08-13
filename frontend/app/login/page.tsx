@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { AuthForm } from "@/components/auth/auth-form";
 import { ParticleNetworkBackground } from "@/components/landing/particle-network-background";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth-context";
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, loading } = useAuth();
 
   useEffect(() => {
@@ -21,6 +22,8 @@ export default function LoginPage() {
   if (loading || user) {
     return null;
   }
+
+  const initialMode = searchParams.get("mode") === "sign-up" ? "sign-up" : "sign-in";
 
   return (
     <main className="relative flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-6 overflow-hidden px-4">
@@ -37,10 +40,18 @@ export default function LoginPage() {
         />
         <Card className="border-white/10 bg-white/[0.03] shadow-[0_20px_60px_rgba(0,0,0,0.4)] backdrop-blur-sm">
           <CardContent className="pt-6">
-            <AuthForm onSuccess={() => router.push("/audits")} />
+            <AuthForm onSuccess={() => router.push("/audits")} initialMode={initialMode} />
           </CardContent>
         </Card>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
   );
 }
