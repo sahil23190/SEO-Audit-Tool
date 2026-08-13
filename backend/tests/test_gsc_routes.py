@@ -32,20 +32,35 @@ class _FakeMaybeSingleQuery:
         return SimpleNamespace(data=self._row)
 
 
+class _FakeUpsertQuery:
+    def execute(self):
+        return SimpleNamespace(data=[])
+
+
 class _FakeTable:
-    def __init__(self, connection_row: dict | None):
+    def __init__(self, name: str, connection_row: dict | None):
+        self._name = name
         self._connection_row = connection_row
 
     def select(self, *_args, **_kwargs):
-        return _FakeMaybeSingleQuery(self._connection_row)
+        # gsc_connections is the only table these tests seed with a real
+        # row; anything else (e.g. bing_keyword_cache, now hit
+        # unconditionally by /keywords/search) reads back empty -- these
+        # tests aren't exercising Bing's cache, just that it doesn't break
+        # the GSC auth-guard paths they do care about.
+        row = self._connection_row if self._name == "gsc_connections" else None
+        return _FakeMaybeSingleQuery(row)
+
+    def upsert(self, *_args, **_kwargs):
+        return _FakeUpsertQuery()
 
 
 class _FakeClient:
     def __init__(self, connection_row: dict | None = None):
         self._connection_row = connection_row
 
-    def table(self, _name: str):
-        return _FakeTable(self._connection_row)
+    def table(self, name: str):
+        return _FakeTable(name, self._connection_row)
 
 
 def _client_with(connection_row: dict | None = None) -> TestClient:

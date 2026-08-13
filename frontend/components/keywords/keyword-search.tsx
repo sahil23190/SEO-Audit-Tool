@@ -62,11 +62,11 @@ export function KeywordSearch({
           <div className="sm:w-44">
             <label className="mb-1.5 flex items-center gap-1 text-xs font-medium text-foreground/60">
               Language
-              <span className="text-foreground/35" title="Search Console doesn't report a language dimension -- this doesn't affect results yet.">
-                (soon)
+              <span className="text-foreground/35" title="Matched automatically to your selected country for Bing search volume -- Search Console itself doesn't report a language dimension.">
+                (auto)
               </span>
             </label>
-            <Select disabled defaultValue="English" title="Search Console doesn't report language-level data.">
+            <Select disabled defaultValue="English" title="Automatically matched to your selected country.">
               {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
             </Select>
           </div>

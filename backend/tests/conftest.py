@@ -30,6 +30,7 @@ def _isolate_secrets(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_PAGESPEED_API_KEY", "")
     monkeypatch.setenv("WEBHOOK_URL", "")
+    monkeypatch.setenv("BING_WEBMASTER_API_KEY", "")
     # A real (throwaway) Fernet key, not a placeholder string -- crypto.py
     # would fail to construct a Fernet instance otherwise.
     monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())

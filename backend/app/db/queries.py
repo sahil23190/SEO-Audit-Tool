@@ -179,6 +179,35 @@ def get_gsc_query_stats(
     return request.execute().data
 
 
+def get_bing_keyword_cache(db: Client, *, query: str, country: str, language: str) -> dict[str, Any] | None:
+    result = (
+        db.table("bing_keyword_cache")
+        .select("*")
+        .eq("query", query)
+        .eq("country", country)
+        .eq("language", language)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def upsert_bing_keyword_cache(
+    db: Client, *, query: str, country: str, language: str, estimated_monthly_searches: int | None, weeks_of_data: int,
+) -> None:
+    db.table("bing_keyword_cache").upsert(
+        {
+            "query": query,
+            "country": country,
+            "language": language,
+            "estimated_monthly_searches": estimated_monthly_searches,
+            "weeks_of_data": weeks_of_data,
+            "fetched_at": "now()",
+        },
+        on_conflict="query,country,language",
+    ).execute()
+
+
 def get_cached_dates(
     db: Client, *, connection_id: str, property: str, start_date: date, end_date: date,
 ) -> set[date]:

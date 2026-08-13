@@ -9,12 +9,25 @@ const INTENT_VARIANT: Record<string, "default" | "success" | "warning" | "danger
   navigational: "neutral",
 };
 
-function Metric({ label, value }: { label: string; value: React.ReactNode }) {
+function Metric({ label, value, small }: { label: string; value: React.ReactNode; small?: boolean }) {
   return (
     <div className="flex flex-col gap-1 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
       <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">{label}</span>
-      <span className="text-lg font-bold">{value}</span>
+      <span className={small ? "text-sm font-semibold leading-snug" : "text-lg font-bold"}>{value}</span>
     </div>
+  );
+}
+
+/** Real values ("~2,600/mo (Bing, est. from 8 wks)") render as normal
+ * text; "Unavailable" stays muted so it visually reads as absent data. */
+function SourcedMetric({ label, value }: { label: string; value: string }) {
+  const unavailable = value === "Unavailable";
+  return (
+    <Metric
+      label={label}
+      small={!unavailable}
+      value={<span className={unavailable ? "text-foreground/40" : undefined}>{value}</span>}
+    />
   );
 }
 
@@ -30,13 +43,13 @@ export function KeywordOverview({ data }: { data: KeywordOverviewData }) {
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Metric label="Search Volume" value={<span className="text-foreground/40">{data.search_volume}</span>} />
-          <Metric label="Keyword Difficulty" value={<span className="text-foreground/40">{data.keyword_difficulty}</span>} />
+          <SourcedMetric label="Search Volume" value={data.search_volume} />
+          <SourcedMetric label="Keyword Difficulty" value={data.keyword_difficulty} />
           <Metric label="Avg. Position" value={data.avg_position ?? "—"} />
           <Metric label="CTR" value={data.ctr !== null ? `${(data.ctr * 100).toFixed(1)}%` : "—"} />
           <Metric label="Clicks" value={data.clicks ?? "—"} />
           <Metric label="Impressions" value={data.impressions ?? "—"} />
-          <Metric label="CPC" value={<span className="text-foreground/40">{data.cpc}</span>} />
+          <SourcedMetric label="CPC" value={data.cpc} />
         </div>
 
         {!data.has_gsc_data && (

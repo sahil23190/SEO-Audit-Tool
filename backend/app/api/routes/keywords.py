@@ -1,8 +1,11 @@
-"""Keyword Research endpoints -- everything here is backed by the user's
-own Google Search Console data (real, free, official) or plain rule-based
-text analysis (search intent). Search Volume/CPC/Keyword Difficulty are
-never available in this phase and are always reported as "Unavailable"
-(see app/models/gsc.py) -- there is no free, official source for them."""
+"""Keyword Research endpoints. Search Performance/Ranking Table/Keyword
+Opportunities are backed by the user's own Google Search Console data
+(real, free, official). Search Volume for the arbitrary-keyword search box
+comes from Bing Webmaster Tools' GetKeywordStats (real, free, official,
+not scoped to any user's site -- see app/services/bing_keywords.py) when
+BING_WEBMASTER_API_KEY is configured, else "Unavailable". Search Intent is
+plain rule-based text analysis. CPC/Keyword Difficulty are never available
+in this phase -- there is no free, official source for either."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from supabase import Client
@@ -14,7 +17,7 @@ from app.models.gsc import (
     KeywordOpportunitiesOut, KeywordOverviewOut, KeywordPerformanceOut, OpportunityItemOut,
     RankingRowOut, RelatedKeywordOut, RelatedKeywordsOut,
 )
-from app.services import gsc_client
+from app.services import bing_keywords, gsc_client
 from app.services.gsc_sync import ensure_fresh_data, resolve_date_range
 from app.services.gsc_tokens import get_valid_access_token
 from app.services.keyword_intent import classify_intent
@@ -93,6 +96,15 @@ async def get_performance(
     )
 
 
+async def _bing_search_volume(db: Client, q: str, country: str | None) -> str:
+    bing_country, bing_language = bing_keywords.resolve_bing_locale(country)
+    result = await bing_keywords.get_keyword_volume_cached(db, query=q, country=bing_country, language=bing_language)
+    if result is None:
+        return "Unavailable"
+    weeks = result["weeks_of_data"]
+    return f"~{result['estimated_monthly_searches']:,}/mo (Bing, est. from {weeks} wk{'s' if weeks != 1 else ''})"
+
+
 @router.get("/search", response_model=KeywordOverviewOut)
 async def search_keyword(
     q: str = Query(..., min_length=1),
@@ -101,10 +113,13 @@ async def search_keyword(
     db: Client = Depends(get_db),
 ) -> KeywordOverviewOut:
     intent = classify_intent(q)
+    # Real volume (Bing) doesn't depend on the user having connected GSC --
+    # unlike Search Console, this data isn't scoped to any one site.
+    search_volume = await _bing_search_volume(db, q, country)
     connection = get_gsc_connection(db, user_id=user_id)
 
     if not connection or not connection.get("selected_property"):
-        return KeywordOverviewOut(keyword=q, search_intent=intent, has_gsc_data=False)
+        return KeywordOverviewOut(keyword=q, search_intent=intent, search_volume=search_volume, has_gsc_data=False)
 
     # A single-keyword lookup is targeted, low-frequency, and user-
     # initiated -- queried live against GSC rather than through the bulk
@@ -120,7 +135,7 @@ async def search_keyword(
         dimensions=["page"], filters=filters,
     )
     if not rows:
-        return KeywordOverviewOut(keyword=q, search_intent=intent, has_gsc_data=False)
+        return KeywordOverviewOut(keyword=q, search_intent=intent, search_volume=search_volume, has_gsc_data=False)
 
     total_clicks = sum(r.get("clicks", 0) for r in rows)
     total_impressions = sum(r.get("impressions", 0) for r in rows)
@@ -130,6 +145,7 @@ async def search_keyword(
     return KeywordOverviewOut(
         keyword=q,
         search_intent=intent,
+        search_volume=search_volume,
         has_gsc_data=True,
         avg_position=round(avg_position, 2),
         clicks=total_clicks,

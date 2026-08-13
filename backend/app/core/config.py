@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str = ""
     # Where /gsc/callback redirects the browser back to after connecting.
     frontend_url: str = "http://localhost:3000"
+    # Real search-volume data for arbitrary keywords (not scoped to any
+    # one user's site) via Bing Webmaster Tools' GetKeywordStats API --
+    # one backend-held key, same pattern as google_pagespeed_api_key.
+    # Settings -> API Access in https://www.bing.com/webmasters (requires
+    # one verified site on that account, then works for any keyword).
+    bing_webmaster_api_key: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:
