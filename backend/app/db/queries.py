@@ -210,6 +210,31 @@ def upsert_bing_keyword_cache(
     ).execute()
 
 
+def get_trends_related_cache(db: Client, *, keyword: str) -> dict[str, Any] | None:
+    result = (
+        db.table("trends_related_cache")
+        .select("*")
+        .eq("keyword", keyword)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def upsert_trends_related_cache(
+    db: Client, *, keyword: str, top_queries: list[dict[str, Any]], rising_queries: list[dict[str, Any]],
+) -> None:
+    db.table("trends_related_cache").upsert(
+        {
+            "keyword": keyword,
+            "top_queries": top_queries,
+            "rising_queries": rising_queries,
+            "fetched_at": "now()",
+        },
+        on_conflict="keyword",
+    ).execute()
+
+
 def get_cached_dates(
     db: Client, *, connection_id: str, property: str, start_date: date, end_date: date,
 ) -> set[date]:

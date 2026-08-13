@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     # one verified site on that account, then works for any keyword).
     bing_webmaster_api_key: str = ""
 
+    # Base URL of a self-hosted wrapper around Google Trends' "related
+    # queries" data (see app/services/trends_related.py). NOT an official
+    # Google API -- it scrapes trends.google.com and can be rate-limited by
+    # Google unpredictably. Blank disables trends-based related-keyword
+    # suggestions; GSC-derived related keywords still work without it.
+    trends_api_base_url: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

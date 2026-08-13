@@ -70,6 +70,10 @@ class KeywordOverviewOut(BaseModel):
     ranking_pages: list[str] = []
 
 
+# source distinguishes real personal performance data ("search_console",
+# from the user's own connected property) from public suggestion data
+# ("trends", see app/services/trends_related.py) -- the latter never has
+# position/clicks/impressions since those are inherently personal.
 class RelatedKeywordOut(BaseModel):
     keyword: str
     search_intent: str
@@ -77,6 +81,8 @@ class RelatedKeywordOut(BaseModel):
     position: float | None = None
     clicks: int | None = None
     impressions: int | None = None
+    source: str = "search_console"
+    is_rising: bool = False
 
 
 class RelatedKeywordsOut(BaseModel):

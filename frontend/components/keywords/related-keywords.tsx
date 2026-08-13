@@ -11,7 +11,7 @@ export function RelatedKeywords({ related }: { related: RelatedKeyword[] }) {
       <CardContent className="pt-0">
         {related.length === 0 ? (
           <p className="py-4 text-sm text-foreground/50">
-            No related keywords found in your Search Console history yet for this term.
+            No related keyword suggestions found for this term yet.
           </p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -22,13 +22,18 @@ export function RelatedKeywords({ related }: { related: RelatedKeyword[] }) {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{item.keyword}</p>
-                  <p className="text-xs text-foreground/50">
-                    Volume: {item.search_volume}
-                    {item.position !== null && ` · Position ${item.position.toFixed(1)}`}
-                    {item.clicks !== null && ` · ${item.clicks} clicks`}
-                  </p>
+                  {item.source === "search_console" && (
+                    <p className="text-xs text-foreground/50">
+                      Volume: {item.search_volume}
+                      {item.position !== null && ` · Position ${item.position.toFixed(1)}`}
+                      {item.clicks !== null && ` · ${item.clicks} clicks`}
+                    </p>
+                  )}
                 </div>
-                <Badge variant="neutral">{item.search_intent}</Badge>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {item.is_rising && <Badge variant="success">Rising</Badge>}
+                  <Badge variant="neutral">{item.search_intent}</Badge>
+                </div>
               </div>
             ))}
           </div>

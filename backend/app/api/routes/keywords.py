@@ -7,7 +7,11 @@ BING_WEBMASTER_API_KEY is configured, else "Unavailable" -- the source
 isn't named in user-facing text (see _bing_search_volume below), only in
 these internal comments. Search Intent is plain rule-based text analysis.
 There is no free, official source for CPC or a competition/difficulty
-score, so neither field exists on the response model at all."""
+score, so neither field exists on the response model at all. Related
+Keywords combines the user's real GSC query history with best-effort
+suggestions from a self-hosted, unofficial Google Trends scraper (see
+app/services/trends_related.py) when TRENDS_API_BASE_URL is configured --
+the latter can silently return nothing if that upstream is rate-limited."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from supabase import Client
@@ -19,7 +23,7 @@ from app.models.gsc import (
     KeywordOpportunitiesOut, KeywordOverviewOut, KeywordPerformanceOut, OpportunityItemOut,
     RankingRowOut, RelatedKeywordOut, RelatedKeywordsOut, SearchTrendPointOut,
 )
-from app.services import bing_keywords, gsc_client
+from app.services import bing_keywords, gsc_client, trends_related
 from app.services.gsc_sync import ensure_fresh_data, resolve_date_range
 from app.services.gsc_tokens import get_valid_access_token
 from app.services.keyword_intent import classify_intent
@@ -174,34 +178,61 @@ async def search_keyword(
     )
 
 
-@router.get("/related", response_model=RelatedKeywordsOut)
-async def get_related_keywords(
-    q: str = Query(..., min_length=1), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
-) -> RelatedKeywordsOut:
-    connection = get_gsc_connection(db, user_id=user_id)
+async def _gsc_related_keywords(db: Client, connection: dict | None, q: str) -> list[RelatedKeywordOut]:
+    """Real, personal related keywords from the user's own GSC query
+    history -- position/clicks/impressions are genuine, per-keyword
+    performance data, not available for any other source."""
     if not connection or not connection.get("selected_property"):
-        return RelatedKeywordsOut(keyword=q, related=[])
+        return []
+    words = [w.strip(",.%") for w in q.lower().split() if len(w) > 2 and w not in _STOPWORDS]
+    if not words:
+        return []
 
     start_date, end_date = resolve_date_range(_SEARCH_LOOKBACK_RANGE)
     await ensure_fresh_data(db, connection, start_date=start_date, end_date=end_date)
     stats = get_gsc_query_stats(
         db, connection_id=connection["id"], property=connection["selected_property"], start_date=start_date, end_date=end_date,
     )
-
-    words = [w.strip(",.%") for w in q.lower().split() if len(w) > 2 and w not in _STOPWORDS]
-    if not words:
-        return RelatedKeywordsOut(keyword=q, related=[])
-
     matches = [s for s in stats if s["query"].lower() != q.lower() and any(w in s["query"].lower() for w in words)]
     aggregated = _aggregate_by_query(matches)[:_RELATED_KEYWORD_LIMIT]
-
-    related = [
+    return [
         RelatedKeywordOut(
-            keyword=r.query, search_intent=classify_intent(r.query), position=r.position, clicks=r.clicks, impressions=r.impressions,
+            keyword=r.query, search_intent=classify_intent(r.query), position=r.position, clicks=r.clicks,
+            impressions=r.impressions, source="search_console",
         )
         for r in aggregated
     ]
-    return RelatedKeywordsOut(keyword=q, related=related)
+
+
+@router.get("/related", response_model=RelatedKeywordsOut)
+async def get_related_keywords(
+    q: str = Query(..., min_length=1), user_id: str = Depends(get_current_user_id_required), db: Client = Depends(get_db),
+) -> RelatedKeywordsOut:
+    connection = get_gsc_connection(db, user_id=user_id)
+    related = await _gsc_related_keywords(db, connection, q)
+    seen = {r.keyword.lower() for r in related} | {q.lower()}
+
+    # Best-effort supplement, not a hard dependency -- works even without
+    # a GSC connection, but degrades silently (no items added) if the
+    # scraped-Trends upstream is unconfigured, erroring, or rate-limited.
+    trends = await trends_related.get_related_queries_cached(db, keyword=q)
+    if trends:
+        for item in trends["top_queries"]:
+            keyword = item["query"]
+            if keyword.lower() in seen:
+                continue
+            seen.add(keyword.lower())
+            related.append(RelatedKeywordOut(keyword=keyword, search_intent=classify_intent(keyword), source="trends"))
+        for item in trends["rising_queries"]:
+            keyword = item["query"]
+            if keyword.lower() in seen:
+                continue
+            seen.add(keyword.lower())
+            related.append(RelatedKeywordOut(
+                keyword=keyword, search_intent=classify_intent(keyword), source="trends", is_rising=True,
+            ))
+
+    return RelatedKeywordsOut(keyword=q, related=related[:_RELATED_KEYWORD_LIMIT])
 
 
 @router.get("/opportunities", response_model=KeywordOpportunitiesOut)
