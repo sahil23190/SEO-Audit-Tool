@@ -9,32 +9,10 @@ const INTENT_VARIANT: Record<string, "default" | "success" | "warning" | "danger
   navigational: "neutral",
 };
 
-function Metric({ label, value, small }: { label: string; value: React.ReactNode; small?: boolean }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">{label}</span>
-      <span className={small ? "text-sm font-semibold leading-snug" : "text-lg font-bold"}>{value}</span>
-    </div>
-  );
-}
-
-/** Real values ("~2,600/mo (Bing, est. from 8 wks)") render as normal
- * text; "Unavailable" stays muted so it visually reads as absent data. */
-function SourcedMetric({ label, value }: { label: string; value: string }) {
-  const unavailable = value === "Unavailable";
-  return (
-    <Metric
-      label={label}
-      small={!unavailable}
-      value={<span className={unavailable ? "text-foreground/40" : undefined}>{value}</span>}
-    />
-  );
-}
-
-/** Recent-half vs. earlier-half change in Bing's real weekly search volume
- * (see bing_keywords.py's compute_trend_pct) -- omitted entirely rather
- * than shown as "Unavailable" when there isn't enough history yet, since
- * this is a bonus signal rather than a promised field. */
+/** Recent-half vs. earlier-half change in real weekly search volume (see
+ * bing_keywords.py's compute_trend_pct) -- omitted entirely rather than
+ * shown as "Unavailable" when there isn't enough history yet, since this
+ * is a bonus signal rather than a promised field. */
 function FrequencyChangeBadge({ pct }: { pct: number }) {
   const up = pct >= 0;
   return (
@@ -77,26 +55,22 @@ export function KeywordOverview({ data }: { data: KeywordOverviewData }) {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
-            <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">Search Volume</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={data.search_volume === "Unavailable" ? "text-sm text-foreground/40" : "text-sm font-semibold leading-snug"}>
-                {data.search_volume}
-              </span>
-              {data.search_frequency_change_pct !== null && (
-                <FrequencyChangeBadge pct={data.search_frequency_change_pct} />
-              )}
-            </div>
+        <div className="flex flex-col gap-1 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">Search Volume</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={data.search_volume === "Unavailable" ? "text-sm text-foreground/40" : "text-lg font-bold leading-snug"}>
+              {data.search_volume}
+            </span>
+            {data.search_frequency_change_pct !== null && (
+              <FrequencyChangeBadge pct={data.search_frequency_change_pct} />
+            )}
           </div>
-          <SourcedMetric label="Keyword Difficulty (Competition)" value={data.keyword_difficulty} />
-          <SourcedMetric label="CPC (Top of Page Bid)" value={data.cpc} />
         </div>
 
         {data.search_trend.length > 0 && (
           <div className="mt-4 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
             <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">
-              Search Trend (Bing, weekly)
+              Search Trend (weekly)
             </span>
             <div className="mt-2">
               <TrendSparkline trend={data.search_trend} />

@@ -42,8 +42,6 @@ export interface KeywordOverview {
   keyword: string;
   search_intent: SearchIntent;
   search_volume: string;
-  cpc: string;
-  keyword_difficulty: string;
   search_trend: SearchTrendPoint[];
   search_frequency_change_pct: number | null;
   has_gsc_data: boolean;

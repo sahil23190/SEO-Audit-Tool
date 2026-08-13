@@ -62,7 +62,7 @@ export function KeywordSearch({
           <div className="sm:w-44">
             <label className="mb-1.5 flex items-center gap-1 text-xs font-medium text-foreground/60">
               Language
-              <span className="text-foreground/35" title="Matched automatically to your selected country for Bing search volume -- Search Console itself doesn't report a language dimension.">
+              <span className="text-foreground/35" title="Matched automatically to your selected country for search volume lookups -- Search Console itself doesn't report a language dimension.">
                 (auto)
               </span>
             </label>

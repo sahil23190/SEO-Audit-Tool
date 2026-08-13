@@ -3,9 +3,11 @@ Opportunities are backed by the user's own Google Search Console data
 (real, free, official). Search Volume for the arbitrary-keyword search box
 comes from Bing Webmaster Tools' GetKeywordStats (real, free, official,
 not scoped to any user's site -- see app/services/bing_keywords.py) when
-BING_WEBMASTER_API_KEY is configured, else "Unavailable". Search Intent is
-plain rule-based text analysis. CPC/Keyword Difficulty are never available
-in this phase -- there is no free, official source for either."""
+BING_WEBMASTER_API_KEY is configured, else "Unavailable" -- the source
+isn't named in user-facing text (see _bing_search_volume below), only in
+these internal comments. Search Intent is plain rule-based text analysis.
+There is no free, official source for CPC or a competition/difficulty
+score, so neither field exists on the response model at all."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from supabase import Client
@@ -109,7 +111,7 @@ async def _bing_search_volume(db: Client, q: str, country: str | None) -> _BingV
     if result is None:
         return _BingVolume("Unavailable", [], None)
     weeks = result["weeks_of_data"]
-    search_volume = f"~{result['estimated_monthly_searches']:,}/mo (Bing, est. from {weeks} wk{'s' if weeks != 1 else ''})"
+    search_volume = f"~{result['estimated_monthly_searches']:,}/mo (est. from {weeks} wk{'s' if weeks != 1 else ''})"
     trend = [SearchTrendPointOut(period=w["date"], value=w["impressions"]) for w in result.get("weekly_series") or []]
     return _BingVolume(search_volume, trend, result.get("trend_pct"))
 
