@@ -46,13 +46,13 @@ export default function HomePage() {
         <span className="animate-wizard-rise mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-foreground/60">
           <BadgeCheck className="h-3.5 w-3.5 text-primary" /> Free full site audit, no card required
         </span>
-        <h1 className="animate-wizard-rise text-4xl font-extrabold leading-tight sm:text-5xl [animation-delay:80ms]">
+        <h1 className="animate-wizard-rise w-full break-words text-3xl font-extrabold leading-tight sm:text-4xl lg:text-5xl [animation-delay:80ms]">
           Know exactly what&apos;s holding your site back in{" "}
           <span className="animate-gradient-x bg-gradient-to-r from-primary via-sky-300 to-primary bg-[length:200%_auto] bg-clip-text text-transparent">
             search results
           </span>
         </h1>
-        <p className="animate-wizard-rise mt-5 max-w-2xl text-lg text-foreground/60 [animation-delay:160ms]">
+        <p className="animate-wizard-rise mx-auto mt-5 w-full max-w-2xl text-base text-foreground/60 sm:text-lg [animation-delay:160ms]">
           Sanddex crawls your site and scores it across 8 real SEO categories — technical, on-page,
           content, schema, security, mobile, performance, and AI search readiness — then hands you
           a prioritized, AI-written roadmap of exactly what to fix first.
