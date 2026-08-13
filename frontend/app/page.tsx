@@ -91,18 +91,31 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-4xl px-4 py-16">
+      <section className="mx-auto max-w-5xl px-4 py-16">
         <h2 className="text-center text-2xl font-bold">How it works</h2>
-        <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-3">
-          {STEPS.map(({ n, title, desc }, i) => (
-            <div key={n} className="animate-wizard-rise text-center" style={{ animationDelay: `${i * 100}ms` }}>
-              <span className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-primary/10 font-bold text-primary">
-                {n}
-              </span>
-              <p className="font-semibold">{title}</p>
-              <p className="mt-1 text-sm text-foreground/55">{desc}</p>
-            </div>
-          ))}
+        <p className="mx-auto mt-2 max-w-xl text-center text-sm text-foreground/55">
+          From URL to prioritized action plan, in three steps.
+        </p>
+        <div className="relative mt-12">
+          <div
+            aria-hidden
+            className="absolute left-0 right-0 top-[38px] hidden h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent sm:block"
+          />
+          <div className="relative grid grid-cols-1 gap-6 sm:grid-cols-3">
+            {STEPS.map(({ n, title, desc }, i) => (
+              <div
+                key={n}
+                className="animate-wizard-rise group rounded-2xl border border-white/5 bg-white/[0.02] p-6 text-center transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:bg-white/[0.04]"
+                style={{ animationDelay: `${i * 120}ms` }}
+              >
+                <span className="relative z-10 mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-primary/40 bg-background text-lg font-bold text-primary shadow-[0_0_16px_hsl(var(--primary)/0.35)] transition-transform duration-200 group-hover:scale-110">
+                  {n}
+                </span>
+                <p className="font-semibold">{title}</p>
+                <p className="mt-1.5 text-sm text-foreground/55">{desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
