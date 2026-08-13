@@ -41,15 +41,26 @@ class KeywordPerformanceOut(BaseModel):
     rows: list[RankingRowOut]
 
 
+class SearchTrendPointOut(BaseModel):
+    period: str
+    value: int
+
+
 # Search Volume/CPC/Keyword Difficulty are always "Unavailable" in this
 # phase -- there is no free, official API for arbitrary-keyword volume
 # data (see the Keyword Research plan's Context section). Never fabricated.
+# search_trend/search_frequency_change_pct ARE real when present -- derived
+# from Bing Webmaster's own weekly search-volume buckets (see
+# app/services/bing_keywords.py's compute_trend_pct), not estimates of
+# anything Bing doesn't actually report. None/[] when Bing has no data.
 class KeywordOverviewOut(BaseModel):
     keyword: str
     search_intent: str
     search_volume: str = "Unavailable"
     cpc: str = "Unavailable"
     keyword_difficulty: str = "Unavailable"
+    search_trend: list[SearchTrendPointOut] = []
+    search_frequency_change_pct: float | None = None
     has_gsc_data: bool
     avg_position: float | None = None
     clicks: int | None = None

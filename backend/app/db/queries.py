@@ -193,7 +193,8 @@ def get_bing_keyword_cache(db: Client, *, query: str, country: str, language: st
 
 
 def upsert_bing_keyword_cache(
-    db: Client, *, query: str, country: str, language: str, estimated_monthly_searches: int | None, weeks_of_data: int,
+    db: Client, *, query: str, country: str, language: str, estimated_monthly_searches: int | None,
+    weeks_of_data: int, weekly_series: list[dict[str, Any]] | None = None,
 ) -> None:
     db.table("bing_keyword_cache").upsert(
         {
@@ -202,6 +203,7 @@ def upsert_bing_keyword_cache(
             "language": language,
             "estimated_monthly_searches": estimated_monthly_searches,
             "weeks_of_data": weeks_of_data,
+            "weekly_series": weekly_series,
             "fetched_at": "now()",
         },
         on_conflict="query,country,language",

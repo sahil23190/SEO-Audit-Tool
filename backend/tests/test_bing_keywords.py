@@ -87,7 +87,10 @@ def test_fetch_live_derives_monthly_estimate_from_weekly_average(monkeypatch):
     from app.core.config import get_settings
     get_settings.cache_clear()
 
-    rows = [{"Impressions": 500, "Query": "shoes"}, {"Impressions": 700, "Query": "shoes"}]
+    rows = [
+        {"Impressions": 500, "Query": "shoes", "Date": "/Date(1700000000000)/"},
+        {"Impressions": 700, "Query": "shoes", "Date": "/Date(1700604800000)/"},
+    ]
     fake = _FakeAsyncClient({"d": rows})
     monkeypatch.setattr(bing_keywords.httpx, "AsyncClient", lambda **_kwargs: fake)
 
@@ -98,8 +101,35 @@ def test_fetch_live_derives_monthly_estimate_from_weekly_average(monkeypatch):
         # avg weekly = 600, * 4.345 weeks/month = 2607
         assert result["estimated_monthly_searches"] == round(600 * 4.345)
         assert fake.requests[0]["params"]["apikey"] == "test-key"
+        assert result["weekly_series"] == [
+            {"date": "2023-11-14", "impressions": 500},
+            {"date": "2023-11-21", "impressions": 700},
+        ]
     finally:
         get_settings.cache_clear()
+
+
+def test_parse_bing_date_handles_missing_or_malformed():
+    assert bing_keywords._parse_bing_date("") is None
+    assert bing_keywords._parse_bing_date("not-a-date") is None
+
+
+def test_compute_trend_pct_needs_at_least_four_weeks():
+    weekly = [{"impressions": i} for i in [10, 20, 30]]
+    assert bing_keywords.compute_trend_pct(weekly) is None
+
+
+def test_compute_trend_pct_positive_and_negative():
+    rising = [{"impressions": v} for v in [100, 100, 200, 200]]
+    assert bing_keywords.compute_trend_pct(rising) == 100.0
+
+    falling = [{"impressions": v} for v in [200, 200, 100, 100]]
+    assert bing_keywords.compute_trend_pct(falling) == -50.0
+
+
+def test_compute_trend_pct_zero_baseline_is_none():
+    weekly = [{"impressions": v} for v in [0, 0, 10, 10]]
+    assert bing_keywords.compute_trend_pct(weekly) is None
 
 
 def test_fetch_live_returns_none_when_bing_has_no_data(monkeypatch):
@@ -178,26 +208,31 @@ def test_get_keyword_volume_cached_skips_db_entirely_without_api_key(monkeypatch
 
 def test_get_keyword_volume_cached_uses_fresh_cache_without_live_call(monkeypatch, _with_bing_key):
     fresh = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-    db = _FakeDb(cached_row={"estimated_monthly_searches": 1234, "weeks_of_data": 8, "fetched_at": fresh})
+    weekly_series = [{"impressions": v} for v in [100, 100, 200, 200]]
+    db = _FakeDb(cached_row={
+        "estimated_monthly_searches": 1234, "weeks_of_data": 8, "fetched_at": fresh, "weekly_series": weekly_series,
+    })
 
     async def _boom(*_args, **_kwargs):
         raise AssertionError("should not hit the live API when cache is fresh")
     monkeypatch.setattr(bing_keywords, "_fetch_live", _boom)
 
     result = asyncio.run(bing_keywords.get_keyword_volume_cached(db, query="shoes", country="us", language="en-US"))
-    assert result == {"estimated_monthly_searches": 1234, "weeks_of_data": 8}
+    assert result == {
+        "estimated_monthly_searches": 1234, "weeks_of_data": 8, "weekly_series": weekly_series, "trend_pct": 100.0,
+    }
 
 
 def test_get_keyword_volume_cached_refetches_when_stale(monkeypatch, _with_bing_key):
     stale = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
-    db = _FakeDb(cached_row={"estimated_monthly_searches": 1234, "weeks_of_data": 8, "fetched_at": stale})
+    db = _FakeDb(cached_row={"estimated_monthly_searches": 1234, "weeks_of_data": 8, "fetched_at": stale, "weekly_series": []})
 
     async def _fresh(*_args, **_kwargs):
-        return {"estimated_monthly_searches": 9999, "weeks_of_data": 4}
+        return {"estimated_monthly_searches": 9999, "weeks_of_data": 4, "weekly_series": []}
     monkeypatch.setattr(bing_keywords, "_fetch_live", _fresh)
 
     result = asyncio.run(bing_keywords.get_keyword_volume_cached(db, query="shoes", country="us", language="en-US"))
-    assert result == {"estimated_monthly_searches": 9999, "weeks_of_data": 4}
+    assert result == {"estimated_monthly_searches": 9999, "weeks_of_data": 4, "weekly_series": [], "trend_pct": None}
     assert len(db.upserts) == 1
     assert db.upserts[0]["estimated_monthly_searches"] == 9999
 

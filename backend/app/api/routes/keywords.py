@@ -15,7 +15,7 @@ from app.core.security import get_current_user_id_required
 from app.db.queries import get_gsc_connection, get_gsc_query_stats
 from app.models.gsc import (
     KeywordOpportunitiesOut, KeywordOverviewOut, KeywordPerformanceOut, OpportunityItemOut,
-    RankingRowOut, RelatedKeywordOut, RelatedKeywordsOut,
+    RankingRowOut, RelatedKeywordOut, RelatedKeywordsOut, SearchTrendPointOut,
 )
 from app.services import bing_keywords, gsc_client
 from app.services.gsc_sync import ensure_fresh_data, resolve_date_range
@@ -96,13 +96,22 @@ async def get_performance(
     )
 
 
-async def _bing_search_volume(db: Client, q: str, country: str | None) -> str:
+class _BingVolume:
+    def __init__(self, search_volume: str, trend: list[SearchTrendPointOut], frequency_change_pct: float | None):
+        self.search_volume = search_volume
+        self.trend = trend
+        self.frequency_change_pct = frequency_change_pct
+
+
+async def _bing_search_volume(db: Client, q: str, country: str | None) -> _BingVolume:
     bing_country, bing_language = bing_keywords.resolve_bing_locale(country)
     result = await bing_keywords.get_keyword_volume_cached(db, query=q, country=bing_country, language=bing_language)
     if result is None:
-        return "Unavailable"
+        return _BingVolume("Unavailable", [], None)
     weeks = result["weeks_of_data"]
-    return f"~{result['estimated_monthly_searches']:,}/mo (Bing, est. from {weeks} wk{'s' if weeks != 1 else ''})"
+    search_volume = f"~{result['estimated_monthly_searches']:,}/mo (Bing, est. from {weeks} wk{'s' if weeks != 1 else ''})"
+    trend = [SearchTrendPointOut(period=w["date"], value=w["impressions"]) for w in result.get("weekly_series") or []]
+    return _BingVolume(search_volume, trend, result.get("trend_pct"))
 
 
 @router.get("/search", response_model=KeywordOverviewOut)
@@ -115,11 +124,14 @@ async def search_keyword(
     intent = classify_intent(q)
     # Real volume (Bing) doesn't depend on the user having connected GSC --
     # unlike Search Console, this data isn't scoped to any one site.
-    search_volume = await _bing_search_volume(db, q, country)
+    bing = await _bing_search_volume(db, q, country)
     connection = get_gsc_connection(db, user_id=user_id)
 
     if not connection or not connection.get("selected_property"):
-        return KeywordOverviewOut(keyword=q, search_intent=intent, search_volume=search_volume, has_gsc_data=False)
+        return KeywordOverviewOut(
+            keyword=q, search_intent=intent, search_volume=bing.search_volume,
+            search_trend=bing.trend, search_frequency_change_pct=bing.frequency_change_pct, has_gsc_data=False,
+        )
 
     # A single-keyword lookup is targeted, low-frequency, and user-
     # initiated -- queried live against GSC rather than through the bulk
@@ -135,7 +147,10 @@ async def search_keyword(
         dimensions=["page"], filters=filters,
     )
     if not rows:
-        return KeywordOverviewOut(keyword=q, search_intent=intent, search_volume=search_volume, has_gsc_data=False)
+        return KeywordOverviewOut(
+            keyword=q, search_intent=intent, search_volume=bing.search_volume,
+            search_trend=bing.trend, search_frequency_change_pct=bing.frequency_change_pct, has_gsc_data=False,
+        )
 
     total_clicks = sum(r.get("clicks", 0) for r in rows)
     total_impressions = sum(r.get("impressions", 0) for r in rows)
@@ -145,7 +160,9 @@ async def search_keyword(
     return KeywordOverviewOut(
         keyword=q,
         search_intent=intent,
-        search_volume=search_volume,
+        search_volume=bing.search_volume,
+        search_trend=bing.trend,
+        search_frequency_change_pct=bing.frequency_change_pct,
         has_gsc_data=True,
         avg_position=round(avg_position, 2),
         clicks=total_clicks,
