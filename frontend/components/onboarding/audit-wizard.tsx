@@ -165,7 +165,7 @@ export function AuditWizard() {
   const scopeLabel = `Step ${includesSignup ? 3 : 2} of ${totalSteps}`;
 
   return (
-    <div className="relative flex min-h-[calc(100vh-56px)] flex-col items-center overflow-hidden px-4 py-8">
+    <div className="relative flex min-h-[calc(100vh-64px)] flex-col items-center overflow-hidden px-4 py-8">
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
         <ParticleNetworkBackground />
         <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
