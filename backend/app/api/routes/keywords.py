@@ -222,7 +222,10 @@ async def get_related_keywords(
             if keyword.lower() in seen:
                 continue
             seen.add(keyword.lower())
-            related.append(RelatedKeywordOut(keyword=keyword, search_intent=classify_intent(keyword), source="trends"))
+            related.append(RelatedKeywordOut(
+                keyword=keyword, search_intent=classify_intent(keyword), source="trends",
+                trend_value=str(item["value"]),
+            ))
         for item in trends["rising_queries"]:
             keyword = item["query"]
             if keyword.lower() in seen:
@@ -230,6 +233,7 @@ async def get_related_keywords(
             seen.add(keyword.lower())
             related.append(RelatedKeywordOut(
                 keyword=keyword, search_intent=classify_intent(keyword), source="trends", is_rising=True,
+                trend_value=str(item["value"]),
             ))
 
     return RelatedKeywordsOut(keyword=q, related=related[:_RELATED_KEYWORD_LIMIT])

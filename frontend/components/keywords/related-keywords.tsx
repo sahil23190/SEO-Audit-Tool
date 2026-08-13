@@ -22,16 +22,24 @@ export function RelatedKeywords({ related }: { related: RelatedKeyword[] }) {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{item.keyword}</p>
-                  {item.source === "search_console" && (
+                  {item.source === "search_console" ? (
                     <p className="text-xs text-foreground/50">
                       Volume: {item.search_volume}
                       {item.position !== null && ` · Position ${item.position.toFixed(1)}`}
                       {item.clicks !== null && ` · ${item.clicks} clicks`}
                     </p>
+                  ) : (
+                    item.trend_value !== null && (
+                      <p className="text-xs text-foreground/50">
+                        {item.is_rising ? `Rising interest: ${item.trend_value}` : `Relative popularity: ${item.trend_value}`}
+                      </p>
+                    )
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {item.is_rising && <Badge variant="success">Rising</Badge>}
+                  {item.is_rising && (
+                    <Badge variant="success">Rising{item.trend_value !== null ? ` ${item.trend_value}` : ""}</Badge>
+                  )}
                   <Badge variant="neutral">{item.search_intent}</Badge>
                 </div>
               </div>

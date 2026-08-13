@@ -73,7 +73,11 @@ class KeywordOverviewOut(BaseModel):
 # source distinguishes real personal performance data ("search_console",
 # from the user's own connected property) from public suggestion data
 # ("trends", see app/services/trends_related.py) -- the latter never has
-# position/clicks/impressions since those are inherently personal.
+# position/clicks/impressions since those are inherently personal. Its
+# real "value" IS surfaced (trend_value) rather than dropped: a 0-100
+# relative-popularity score for top_queries, a percent-change string
+# (e.g. "+250%", sometimes "Breakout") for rising_queries -- passed
+# through as-is from the source, not reformatted or estimated.
 class RelatedKeywordOut(BaseModel):
     keyword: str
     search_intent: str
@@ -83,6 +87,7 @@ class RelatedKeywordOut(BaseModel):
     impressions: int | None = None
     source: str = "search_console"
     is_rising: bool = False
+    trend_value: str | None = None
 
 
 class RelatedKeywordsOut(BaseModel):

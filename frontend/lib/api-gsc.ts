@@ -61,6 +61,7 @@ export interface RelatedKeyword {
   impressions: number | null;
   source: "search_console" | "trends";
   is_rising: boolean;
+  trend_value: string | null;
 }
 
 export interface OpportunityItem {
