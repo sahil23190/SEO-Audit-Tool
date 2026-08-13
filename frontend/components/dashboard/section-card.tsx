@@ -56,7 +56,7 @@ export function SectionCard({ section, label, data }: { section: string; label: 
             {showAll ? "Show fewer issues" : `Show ${hiddenCount} more issue${hiddenCount === 1 ? "" : "s"}`}
           </button>
         )}
-        <div className="mt-auto">
+        <div className={visibleIssues.length > 0 || hiddenCount > 0 ? "mt-auto" : undefined}>
           {passed.length > 0 && (
             <div>
               <p className="mb-1 text-xs font-medium uppercase text-foreground/50">Passed</p>
