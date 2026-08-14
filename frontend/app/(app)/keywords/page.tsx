@@ -136,7 +136,9 @@ function KeywordResearchContent() {
 
       {statusError && <p className="text-sm text-red-400">{statusError}</p>}
 
-      {status && !ready && <SearchConsoleConnection status={status} onPropertySelected={refreshStatus} />}
+      {status && !ready && (
+        <SearchConsoleConnection status={status} onPropertySelected={refreshStatus} onDisconnected={refreshStatus} />
+      )}
 
       {ready && status && (
         <>

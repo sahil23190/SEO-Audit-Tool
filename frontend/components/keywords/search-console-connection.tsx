@@ -6,18 +6,22 @@ import { Globe2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
-import { connectGsc, getGscProperties, selectGscProperty, type GscProperty, type GscStatus } from "@/lib/api-gsc";
+import {
+  connectGsc, disconnectGsc, getGscProperties, selectGscProperty, type GscProperty, type GscStatus,
+} from "@/lib/api-gsc";
 
 export function SearchConsoleConnection({
-  status, onPropertySelected,
+  status, onPropertySelected, onDisconnected,
 }: {
   status: GscStatus;
   onPropertySelected: () => void;
+  onDisconnected: () => void;
 }) {
   const [connecting, setConnecting] = useState(false);
   const [properties, setProperties] = useState<GscProperty[] | null>(null);
   const [selected, setSelected] = useState("");
   const [saving, setSaving] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,6 +57,18 @@ export function SearchConsoleConnection({
       setError(err instanceof Error ? err.message : "Failed to save property");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    setDisconnecting(true);
+    setError(null);
+    try {
+      await disconnectGsc();
+      onDisconnected();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to disconnect");
+      setDisconnecting(false);
     }
   }
 
@@ -104,6 +120,11 @@ export function SearchConsoleConnection({
             </Button>
           </div>
         )}
+
+        <Button variant="outline" size="sm" onClick={handleDisconnect} disabled={disconnecting} className="mt-1">
+          {disconnecting ? "Disconnecting..." : "Disconnect Search Console"}
+        </Button>
+
         {error && <p className="text-sm text-red-400">{error}</p>}
       </CardContent>
     </Card>
