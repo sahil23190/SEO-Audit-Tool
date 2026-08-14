@@ -100,13 +100,26 @@ export function ParticleNetworkBackground() {
       seed();
     }
 
+    // Pause the rAF loop entirely on a hidden tab -- there's no visible
+    // canvas to update, so this just burns battery/CPU for nothing.
+    function handleVisibility() {
+      if (document.hidden) {
+        if (frameId) cancelAnimationFrame(frameId);
+        frameId = 0;
+      } else if (!frameId) {
+        draw();
+      }
+    }
+
     resize();
     seed();
     draw();
     window.addEventListener("resize", handleResize);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       window.removeEventListener("resize", handleResize);
+      document.removeEventListener("visibilitychange", handleVisibility);
       if (frameId) cancelAnimationFrame(frameId);
     };
   }, []);

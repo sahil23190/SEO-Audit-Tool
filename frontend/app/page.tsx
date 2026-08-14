@@ -58,23 +58,32 @@ export default function HomePage() {
         <ParticleNetworkBackground />
       </div>
 
-      <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-20 sm:py-28 lg:grid-cols-2 lg:gap-8">
+      <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-16 sm:py-24 lg:grid-cols-2 lg:gap-8">
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="animate-float-slow absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
           <div className="animate-float-slower absolute right-1/4 top-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
+          {/* Readability fade so the network's nodes/lines don't compete
+             with the headline -- dims the top of the hero (where the
+             badge/headline always sit, on mobile or desktop) without
+             hiding the network at the edges. */}
+          <div className="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-background/70 via-background/25 to-transparent" />
         </div>
 
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
-          <span className="animate-wizard-rise mb-5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-foreground/60">
-            <BadgeCheck className="h-3.5 w-3.5 text-primary" /> Free full site audit, no card required
+          <span className="animate-wizard-rise mb-5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-foreground/70">
+            <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-primary" /> Free full site audit, no card required
           </span>
-          <h1 className="animate-wizard-rise w-full break-words text-4xl font-extrabold leading-[1.1] sm:text-5xl [animation-delay:80ms]">
-            Know exactly what&apos;s holding your site back in{" "}
+          <h1 className="animate-wizard-rise w-full break-words text-4xl font-extrabold leading-[1.15] sm:text-5xl [animation-delay:80ms]">
+            Know exactly what&apos;s
+            <br />
+            holding your site back
+            <br />
+            in{" "}
             <span className="animate-gradient-x bg-gradient-to-r from-primary via-sky-300 to-primary bg-[length:200%_auto] bg-clip-text text-transparent">
               search results
             </span>
           </h1>
-          <p className="animate-wizard-rise mt-5 w-full max-w-xl text-base text-foreground/60 sm:text-lg [animation-delay:160ms]">
+          <p className="animate-wizard-rise mt-5 w-full max-w-lg text-base leading-relaxed text-foreground/60 sm:text-lg [animation-delay:160ms]">
             Sanddex crawls your site and scores it across 8 real SEO categories — technical, on-page,
             content, schema, security, mobile, performance, and AI search readiness — then hands you
             a prioritized, AI-written roadmap of exactly what to fix first.
@@ -82,14 +91,14 @@ export default function HomePage() {
           <div className="animate-wizard-rise mt-8 flex flex-col gap-3 sm:flex-row [animation-delay:240ms]">
             <Link
               href="/start"
-              className="group inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.35)] transition-transform hover:scale-[1.03]"
+              className="group inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.35)] transition-all hover:scale-[1.03] hover:shadow-[0_0_32px_hsl(var(--primary)/0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               Start Free Audit
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-foreground/80 transition-colors hover:border-white/30 hover:text-foreground"
+              className="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-foreground/80 transition-colors hover:border-white/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               Sign in
             </Link>
@@ -105,8 +114,12 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="animate-wizard-rise flex justify-center [animation-delay:200ms] lg:justify-end">
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.4)]">
+        <div className="animate-wizard-rise relative flex justify-center [animation-delay:200ms] lg:justify-end">
+          <div
+            aria-hidden
+            className="absolute h-[85%] w-[85%] -translate-y-4 rounded-full bg-primary/10 blur-3xl lg:translate-x-4"
+          />
+          <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]">
             <div className="mb-5 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-red-400/70" />
@@ -114,6 +127,14 @@ export default function HomePage() {
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
               </span>
               <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/40">Example report</span>
+            </div>
+
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3">
+              <span className="text-xs font-medium uppercase tracking-wide text-foreground/50">Overall Score</span>
+              <span className="flex items-baseline gap-1">
+                <span className="text-2xl font-bold text-amber-400">60</span>
+                <span className="text-xs font-medium text-foreground/40">/100</span>
+              </span>
             </div>
 
             <div className="flex flex-wrap justify-center gap-6">
@@ -127,15 +148,9 @@ export default function HomePage() {
               ))}
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/5 pt-5">
-              <div className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3">
-                <p className="text-[11px] uppercase text-foreground/40">Critical Issues</p>
-                <p className="text-xl font-bold text-red-400">8</p>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3">
-                <p className="text-[11px] uppercase text-foreground/40">Overall Score</p>
-                <p className="text-xl font-bold">60</p>
-              </div>
+            <div className="mt-6 flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3">
+              <span className="text-xs font-medium uppercase tracking-wide text-foreground/40">Critical Issues</span>
+              <span className="text-lg font-bold text-red-400">8</span>
             </div>
           </div>
         </div>
