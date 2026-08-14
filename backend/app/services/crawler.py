@@ -1,3 +1,4 @@
+
 """Site crawler: Playwright fetches each page (so JS-rendered content is
 captured), BeautifulSoup4 parses the resulting HTML to discover further
 internal links. Seeded from the target URL plus any XML sitemap(s)
