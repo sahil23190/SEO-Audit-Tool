@@ -101,3 +101,19 @@ html {
 .animate-gradient-x {
   animation: gradient-x 6s ease infinite;
 }
+
+/* Respect prefers-reduced-motion for every CSS keyframe animation above --
+   the particle-network canvas already handles its own reduced-motion case
+   in JS (see components/landing/particle-network-background.tsx), this
+   covers the rest (entrance fades, ambient blobs, gradient text, loading
+   pulses). */
+@media (prefers-reduced-motion: reduce) {
+  .animate-ring-glow,
+  .animate-blink-dot,
+  .animate-wizard-rise,
+  .animate-float-slow,
+  .animate-float-slower,
+  .animate-gradient-x {
+    animation: none;
+  }
+}
