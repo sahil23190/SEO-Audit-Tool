@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
 
 import { CategoryScoreCard } from "@/components/dashboard/category-score-card";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
@@ -160,7 +161,7 @@ function DashboardContent() {
     .filter((issue) => issue.severity === "critical");
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-5">
       <DashboardHeader audit={audit} pdf={pdf} />
 
       <StatTiles
@@ -172,16 +173,35 @@ function DashboardContent() {
 
       <CategoryScoreCard score={results.score} />
 
-      {criticalIssues.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base text-red-400">Critical Issues</CardTitle>
-          </CardHeader>
-          <CardContent>
+      <Card className={criticalIssues.length > 0 ? "border-l-4 border-l-red-500" : "border-l-4 border-l-emerald-500"}>
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2.5">
+            {criticalIssues.length > 0 ? (
+              <ShieldAlert className="h-5 w-5 shrink-0 text-red-400" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+            )}
+            <div>
+              <CardTitle className="text-base">Critical Issues</CardTitle>
+              <p className="text-xs font-normal text-foreground/50">
+                {criticalIssues.length > 0
+                  ? `${criticalIssues.length} issue${criticalIssues.length === 1 ? "" : "s"} require attention`
+                  : "No critical issues found"}
+              </p>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {criticalIssues.length > 0 ? (
             <IssuesPanel issues={criticalIssues} />
-          </CardContent>
-        </Card>
-      )}
+          ) : (
+            <p className="text-sm text-foreground/60">
+              Nothing here is likely to be actively hurting your search rankings right now -- check the category
+              cards below for lower-severity issues worth cleaning up.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sectionEntries.map(({ section, data }) => (

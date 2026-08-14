@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight } from "lucide-react";
 
 import { IssueCard } from "@/components/dashboard/issues/issue-card";
 import { Badge } from "@/components/ui/badge";
@@ -33,17 +33,17 @@ export function SectionCard({ section, label, data }: { section: string; label: 
 
   return (
     <Card className={`flex h-full flex-col border-l-4 ${ACCENT_BORDER[variant]}`}>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
         <div className="flex items-center gap-2">
           {Icon && <Icon className="h-4 w-4 text-foreground/50" />}
           <CardTitle className="text-base">{label}</CardTitle>
         </div>
         <Badge variant={variant}>{Math.round(data.score)}/100</Badge>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col">
+      <CardContent className="flex flex-1 flex-col pt-0">
         {visibleIssues.length > 0 && (
-          <div className="mb-3 flex flex-col gap-2">
-            {visibleIssues.map((issue) => <IssueCard key={issue.id} issue={issue} />)}
+          <div className="mb-3 flex flex-col gap-1.5">
+            {visibleIssues.map((issue) => <IssueCard key={issue.id} issue={issue} compact />)}
           </div>
         )}
         {hiddenCount > 0 && (
@@ -53,16 +53,19 @@ export function SectionCard({ section, label, data }: { section: string; label: 
             className="mb-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
             {showAll ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            {showAll ? "Show fewer issues" : `Show ${hiddenCount} more issue${hiddenCount === 1 ? "" : "s"}`}
+            {showAll ? "Show fewer issues" : `View all ${issues.length} issues →`}
           </button>
         )}
         <div className={visibleIssues.length > 0 || hiddenCount > 0 ? "mt-auto" : undefined}>
           {passed.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-medium uppercase text-foreground/50">Passed</p>
-              <ul className="list-inside list-disc space-y-0.5 text-sm">
+              <p className="mb-1.5 text-xs font-medium uppercase text-foreground/50">Passed</p>
+              <ul className="flex flex-col gap-1">
                 {passed.slice(0, 3).map((item, i) => (
-                  <li key={i} className="text-emerald-400">{item}</li>
+                  <li key={i} className="flex items-start gap-1.5 text-sm text-emerald-400">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{item}</span>
+                  </li>
                 ))}
               </ul>
             </div>

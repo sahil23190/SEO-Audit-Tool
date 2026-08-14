@@ -21,7 +21,7 @@ export function DashboardHeader({ audit, pdf }: { audit: Audit; pdf: ReportOut |
   const crumbLabel = user ? "My Audits" : "New Audit";
 
   return (
-    <div id="section-overview" className="flex flex-col gap-4 scroll-mt-24">
+    <div id="section-overview" className="flex flex-col gap-2.5 scroll-mt-24">
       <div className="flex items-center gap-1.5 text-sm text-foreground/50">
         <Link href={crumbHref} className="hover:text-foreground">{crumbLabel}</Link>
         <ChevronRight className="h-3.5 w-3.5" />

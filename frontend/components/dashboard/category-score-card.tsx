@@ -25,21 +25,26 @@ export function CategoryScoreCard({ score }: { score: SeoScore }) {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pb-3">
         <CardTitle className="text-base">Score by Category</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-wrap justify-center gap-6 pt-0 sm:justify-start">
+      <CardContent className="flex flex-wrap justify-center gap-x-6 gap-y-4 pt-0">
         {ranSections.map((key) => {
           const value = chartScoreMap[key]!;
           const variant = scoreVariant(value);
           return (
-            <div key={key} className="flex flex-col items-center gap-2">
-              <ProgressRing percent={value} size={92} strokeWidth={7} glow={false} color={RING_COLOR[variant]}>
+            <div key={key} className="flex w-[100px] flex-col items-center gap-2">
+              <ProgressRing percent={value} size={88} strokeWidth={7} glow={false} color={RING_COLOR[variant]}>
                 <span className="text-lg font-bold" style={{ color: RING_COLOR[variant] }}>
                   {Math.round(value)}
                 </span>
               </ProgressRing>
-              <span className="max-w-[92px] text-center text-xs text-foreground/60">{SECTION_LABELS[key]}</span>
+              <span
+                className="line-clamp-2 min-h-[2rem] text-center text-xs leading-tight text-foreground/60"
+                title={SECTION_LABELS[key]}
+              >
+                {SECTION_LABELS[key]}
+              </span>
             </div>
           );
         })}

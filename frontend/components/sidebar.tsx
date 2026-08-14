@@ -141,7 +141,7 @@ function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal"
 export function Sidebar() {
   return (
     <>
-      <aside className="sticky top-[80px] hidden h-fit w-64 shrink-0 flex-col self-start overflow-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] lg:flex">
+      <aside className="sticky top-[80px] hidden h-fit w-56 shrink-0 flex-col self-start overflow-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] lg:flex">
         <div
           aria-hidden
           className="pointer-events-none absolute -top-16 left-1/2 h-32 w-56 -translate-x-1/2 rounded-full bg-primary/20 blur-3xl"
