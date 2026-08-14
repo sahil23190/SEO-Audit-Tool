@@ -19,11 +19,38 @@
 body {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
-  overflow-x: hidden;
+  /* No overflow-x here on purpose: setting overflow-x without overflow-y
+     makes the browser compute overflow-y as auto (per the CSS overflow
+     spec's axis-pairing rule), turning body into its own scroll
+     container -- which breaks position: sticky for every descendant
+     (the dashboard sidebar, most notably). The one real horizontal-
+     overflow bug this used to guard against (the landing hero's
+     flex+items-center text sizing) is fixed at its source instead
+     (w-full + break-words there), so this isn't needed. If a new
+     horizontal-overflow bug shows up, fix it at the element causing it,
+     not here. */
 }
 
 html {
   scroll-behavior: smooth;
+}
+
+/* Thin, subtle scrollbar for the sidebar's internal scroll (only ever
+   visible when a very long "On This Page" list can't fit the viewport
+   height) -- matches the dark theme instead of a default system bar. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--border));
+  border-radius: 9999px;
 }
 
 @keyframes ring-glow {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ListChecks, Search, SquarePen } from "lucide-react";
@@ -63,6 +64,15 @@ function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal"
   const ids = sections.map((s) => s.id);
   const activeId = useScrollSpy(ids);
 
+  // Keeps the active link visible within the sidebar's own scroll
+  // container once it's tall enough to scroll internally -- a no-op
+  // when everything already fits, since scrollIntoView only moves
+  // anything if the target isn't already in view.
+  useEffect(() => {
+    if (!activeId) return;
+    document.getElementById(`sidebar-link-${activeId}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activeId]);
+
   if (sections.length === 0) return null;
 
   const activeIndex = sections.findIndex((s) => s.id === activeId);
@@ -111,9 +121,11 @@ function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal"
           return (
             <a
               key={id}
+              id={`sidebar-link-${id}`}
               href={`#${id}`}
+              title={label}
               className={cn(
-                "group relative z-10 flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-sm transition-all duration-200",
+                "group relative z-10 flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-sm transition-all duration-200",
                 isActive ? "text-foreground" : "text-foreground/55 hover:translate-x-0.5 hover:text-foreground",
               )}
             >
@@ -129,7 +141,7 @@ function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal"
                   <Icon className={cn("h-3 w-3", isActive ? "text-primary" : isVisited ? "text-primary/70" : "text-foreground/40")} />
                 )}
               </span>
-              <span className={cn("truncate", isActive && "font-semibold")}>{label}</span>
+              <span className={cn("min-w-0 flex-1 truncate", isActive && "font-semibold")}>{label}</span>
             </a>
           );
         })}
@@ -141,7 +153,7 @@ function OnThisPageNav({ orientation }: { orientation: "vertical" | "horizontal"
 export function Sidebar() {
   return (
     <>
-      <aside className="sticky top-[80px] hidden h-fit w-56 shrink-0 flex-col self-start overflow-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] lg:flex">
+      <aside className="sidebar-scroll sticky top-[80px] hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 flex-col self-start overflow-y-auto overflow-x-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] lg:flex">
         <div
           aria-hidden
           className="pointer-events-none absolute -top-16 left-1/2 h-32 w-56 -translate-x-1/2 rounded-full bg-primary/20 blur-3xl"
