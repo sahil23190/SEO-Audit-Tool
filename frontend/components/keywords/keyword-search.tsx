@@ -45,8 +45,11 @@ export function KeywordSearch({
       <CardContent className="pt-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-medium text-foreground/60">Keyword</label>
+            <label htmlFor="keyword-search-input" className="mb-1.5 block text-xs font-medium text-foreground/60">
+              Keyword
+            </label>
             <Input
+              id="keyword-search-input"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="e.g. best running shoes"
@@ -54,19 +57,27 @@ export function KeywordSearch({
             />
           </div>
           <div className="sm:w-48">
-            <label className="mb-1.5 block text-xs font-medium text-foreground/60">Country</label>
-            <Select value={country} onChange={(e) => setCountry(e.target.value)}>
+            <label htmlFor="keyword-search-country" className="mb-1.5 block text-xs font-medium text-foreground/60">
+              Country
+            </label>
+            <Select id="keyword-search-country" value={country} onChange={(e) => setCountry(e.target.value)}>
               {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
             </Select>
           </div>
           <div className="sm:w-44">
-            <label className="mb-1.5 flex items-center gap-1 text-xs font-medium text-foreground/60">
+            <label htmlFor="keyword-search-language" className="mb-1.5 flex items-center gap-1 text-xs font-medium text-foreground/60">
               Language
               <span className="text-foreground/35" title="Matched automatically to your selected country for search volume lookups -- Search Console itself doesn't report a language dimension.">
                 (auto)
               </span>
             </label>
-            <Select disabled defaultValue="English" title="Automatically matched to your selected country.">
+            <Select
+              id="keyword-search-language"
+              disabled
+              defaultValue="English"
+              aria-label="Language (matched automatically to your selected country)"
+              title="Automatically matched to your selected country."
+            >
               {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
             </Select>
           </div>

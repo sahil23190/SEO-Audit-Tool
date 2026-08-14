@@ -9,6 +9,15 @@ const INTENT_VARIANT: Record<string, "default" | "success" | "warning" | "danger
   navigational: "neutral",
 };
 
+/** search_volume arrives as one pre-formatted string from the backend,
+ * e.g. "~1,331/mo (est. from 26 wks)" -- split purely for display so the
+ * number reads as the dominant figure and the estimate note stays small/
+ * muted, without touching the underlying value. */
+function splitVolumeText(text: string): { main: string; note: string | null } {
+  const match = text.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  return match ? { main: match[1], note: match[2] } : { main: text, note: null };
+}
+
 /** Recent-half vs. earlier-half change in real weekly search volume (see
  * bing_keywords.py's compute_trend_pct) -- omitted entirely rather than
  * shown as "Unavailable" when there isn't enough history yet, since this
@@ -31,7 +40,11 @@ function FrequencyChangeBadge({ pct }: { pct: number }) {
 function TrendSparkline({ trend }: { trend: KeywordOverviewData["search_trend"] }) {
   const max = Math.max(...trend.map((t) => t.value), 1);
   return (
-    <div className="flex h-16 items-end gap-[3px]">
+    <div
+      role="img"
+      aria-label={`Weekly search interest trend, ${trend.length} weeks, ranging from ${Math.min(...trend.map((t) => t.value))} to ${max}`}
+      className="flex h-20 items-end gap-[3px] border-b border-white/10 pb-px"
+    >
       {trend.map((point) => (
         <div
           key={point.period}
@@ -45,43 +58,52 @@ function TrendSparkline({ trend }: { trend: KeywordOverviewData["search_trend"] 
 }
 
 export function KeywordOverview({ data }: { data: KeywordOverviewData }) {
+  const volume = splitVolumeText(data.search_volume);
+  const volumeUnavailable = data.search_volume === "Unavailable";
+
   return (
     <Card>
       <CardContent className="pt-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">&quot;{data.keyword}&quot;</h2>
-          <Badge variant={INTENT_VARIANT[data.search_intent] ?? "default"}>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <h2 className="min-w-0 break-words text-xl font-bold">&quot;{data.keyword}&quot;</h2>
+          <Badge variant={INTENT_VARIANT[data.search_intent] ?? "default"} className="shrink-0">
             {data.search_intent.charAt(0).toUpperCase() + data.search_intent.slice(1)} intent
           </Badge>
         </div>
 
-        <div className="flex flex-col gap-1 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-white/[0.02] px-4 py-3.5">
           <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">Search Volume</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={data.search_volume === "Unavailable" ? "text-sm text-foreground/40" : "text-lg font-bold leading-snug"}>
-              {data.search_volume}
-            </span>
-            {data.search_frequency_change_pct !== null && (
-              <FrequencyChangeBadge pct={data.search_frequency_change_pct} />
-            )}
-          </div>
+          {volumeUnavailable ? (
+            <span className="text-sm text-foreground/40">Unavailable</span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-2xl font-bold leading-none">{volume.main}</span>
+              {volume.note && <span className="text-xs text-foreground/45">{volume.note}</span>}
+              {data.search_frequency_change_pct !== null && (
+                <FrequencyChangeBadge pct={data.search_frequency_change_pct} />
+              )}
+            </div>
+          )}
         </div>
 
         {data.search_trend.length > 0 && (
-          <div className="mt-4 rounded-xl border border-border bg-white/[0.02] px-4 py-3">
+          <div className="mt-4 rounded-xl border border-border bg-white/[0.02] px-4 py-4">
             <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/50">
               Search Trend (weekly)
             </span>
-            <div className="mt-2">
+            <div className="mt-3">
               <TrendSparkline trend={data.search_trend} />
             </div>
           </div>
         )}
 
         {!data.has_gsc_data && (
-          <p className="mt-4 text-xs text-foreground/50">
-            No data for this keyword yet in your connected property&apos;s Search Console history.
-          </p>
+          <div className="mt-4 rounded-xl border border-border/60 bg-white/[0.015] px-4 py-3">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-foreground/40">Search Console history</p>
+            <p className="mt-1 text-xs leading-relaxed text-foreground/55">
+              No data for this keyword yet in your connected property&apos;s Search Console history.
+            </p>
+          </div>
         )}
 
         {data.ranking_pages.length > 0 && (

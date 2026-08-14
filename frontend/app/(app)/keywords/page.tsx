@@ -36,6 +36,7 @@ function KeywordResearchContent() {
   const [searchResult, setSearchResult] = useState<KeywordOverviewData | null>(null);
   const [related, setRelated] = useState<RelatedKeyword[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const gscParam = searchParams.get("gsc");
 
@@ -72,8 +73,11 @@ function KeywordResearchContent() {
 
   async function handleSearch(keyword: string, country: string) {
     setSearching(true);
-    setSearchResult(null);
-    setRelated(null);
+    setSearchError(null);
+    // Previous results stay on screen (rather than being cleared upfront)
+    // so the page doesn't jump to empty and back -- the search panel's
+    // own disabled/"Searching..." state is the loading indicator, and the
+    // results section dims slightly below while a new search is in flight.
     try {
       const [overview, relatedList] = await Promise.all([
         searchKeyword(keyword, country || undefined),
@@ -82,7 +86,7 @@ function KeywordResearchContent() {
       setSearchResult(overview);
       setRelated(relatedList);
     } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : "Search failed");
+      setSearchError(err instanceof Error ? err.message : "Search failed. Please try again.");
     } finally {
       setSearching(false);
     }
@@ -99,9 +103,9 @@ function KeywordResearchContent() {
 
   return (
     <div className="flex w-full max-w-6xl flex-col gap-6">
-      <div>
+      <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-bold">Keyword Research</h1>
-        <p className="text-sm text-foreground/60">Discover keyword opportunities and analyze your site&apos;s search performance.</p>
+        <p className="text-sm text-foreground/55">Discover keyword opportunities and analyze your site&apos;s search performance.</p>
       </div>
 
       {gscParam === "connected" && (
@@ -117,8 +121,18 @@ function KeywordResearchContent() {
 
       <KeywordSearch onSearch={handleSearch} loading={searching} />
 
-      {searchResult && <KeywordOverview data={searchResult} />}
-      {related && <RelatedKeywords related={related} />}
+      {searchError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400">
+          {searchError}
+        </div>
+      )}
+
+      {(searchResult || related) && (
+        <div className={`flex flex-col gap-6 transition-opacity ${searching ? "opacity-60" : "opacity-100"}`}>
+          {searchResult && <KeywordOverview data={searchResult} />}
+          {related && <RelatedKeywords related={related} onSelectKeyword={(kw) => handleSearch(kw, "")} />}
+        </div>
+      )}
 
       {statusError && <p className="text-sm text-red-400">{statusError}</p>}
 
